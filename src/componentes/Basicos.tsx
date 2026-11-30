@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Award, Ban, CircleAlert, CircleCheck, CircleX, Clock3, HeartPulse, Inbox, LoaderCircle, Search, ShieldCheck, TimerOff, UserRound, UsersRound } from 'lucide-react'
+import { Award, Ban, CircleAlert, CircleCheck, CircleDashed, CircleMinus, CircleX, Clock3, FileCheck2, FileClock, FileUp, HeartPulse, Inbox, Landmark, LoaderCircle, Building2, Palmtree, Search, ShieldCheck, Siren, TimerOff, TriangleAlert, UserRound, UsersRound } from 'lucide-react'
 import { useId, type ReactElement, type ReactNode, cloneElement } from 'react'
 import { iniciales } from '@/utilidades/texto'
 
@@ -17,6 +17,21 @@ const ESTILOS: Record<string, [string, LucideIcon]> = {
   Trabajador: ['gris', UserRound],
   Supervisor: ['azul', UsersRound],
   'RR. HH.': ['marino', ShieldCheck],
+  'No requerido': ['gris', CircleMinus],
+  Cargado: ['azul', FileUp],
+  'En revisión': ['ambar', FileClock],
+  Validado: ['verde', FileCheck2],
+  Rechazado: ['rojo', CircleX],
+  Adecuada: ['verde', CircleCheck],
+  'Atención': ['ambar', TriangleAlert],
+  'Crítica': ['rojo', CircleAlert],
+  'Sin datos': ['gris', CircleDashed],
+  Urgente: ['rojo', Siren],
+  Protegido: ['azul', ShieldCheck],
+  Vacaciones: ['verde', Palmtree],
+  Permiso: ['azul', FileClock],
+  Nacional: ['azul', Landmark],
+  Empresa: ['gris', Building2],
 }
 
 export function Etiqueta({ valor }: { valor: string }) {

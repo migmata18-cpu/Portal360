@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import type { Repositorio } from '@/datos/repositorio'
 import { crearRepositorioDemo } from '@/datos/repositorioDemo'
+import { crearConfiguracion } from '@/dominio/configuracion'
 import type { Datos } from '@/tipos'
 import { Contexto, type ContextoSesion } from './sesion'
 
 const CLAVE = 'portal360-cuenta-demo'
-const VACIO: Datos = { empleados: [], solicitudes: [], tareas: [], incidencias: [] }
+const VACIO: Datos = { empleados: [], solicitudes: [], tareas: [], incidencias: [], soportes: [], ausencias: [], plantilla: {}, configuracion: crearConfiguracion() }
 const repositorioPredeterminado = crearRepositorioDemo()
 
 function leerCuenta(): string | null {
@@ -70,6 +71,10 @@ export function ProveedorSesion({ children, repositorio = repositorioPredetermin
     salir: () => guardarCuenta(null),
     guardarEmpleado: como(repositorio.guardarEmpleado),
     crearSolicitud: como(repositorio.crearSolicitud),
+    planificarVacaciones: como(repositorio.planificarVacaciones),
+    cargarSoporte: como(repositorio.cargarSoporte),
+    revisarSoporte: como(repositorio.revisarSoporte),
+    guardarConfiguracion: como(repositorio.guardarConfiguracion),
     resolverSolicitud: como(repositorio.resolverSolicitud),
     asignarTarea: como(repositorio.asignarTarea),
     alternarTarea: como(repositorio.alternarTarea),

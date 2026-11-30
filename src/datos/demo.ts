@@ -1,10 +1,8 @@
 // Datos completamente ficticios. Se reemplazarán por Supabase.
-import type { Datos, Departamento, Empleado, Rol, Tarea, TipoIncidencia, TipoSolicitud } from '@/tipos'
-import { desdeHoy } from '@/utilidades/fechas'
-
-export const DEPARTAMENTOS: Departamento[] = ['Recursos Humanos', 'Tecnología', 'Ventas', 'Finanzas', 'Operaciones']
-export const TIPOS_SOLICITUD: TipoSolicitud[] = ['Vacaciones', 'Permiso personal', 'Permiso médico', 'Permiso por estudios']
-export const TIPOS_INCIDENCIA: TipoIncidencia[] = ['Retardo', 'Reposo', 'Reconocimiento']
+import { esLaborable } from '@/dominio/calendario'
+import { crearConfiguracion } from '@/dominio/configuracion'
+import type { Configuracion, Datos, Departamento, Empleado, EstadoSolicitud, Rol, Solicitud, Soporte, Tarea, TipoSolicitud } from '@/tipos'
+import { desdeHoy, sumarDias } from '@/utilidades/fechas'
 
 export const CUENTAS_DEMO = [
   { id: 'e2', rol: 'Trabajador', detalle: 'Luis Fernández, analista de soporte' },
@@ -34,36 +32,92 @@ const plan = (empleadoId: string, completadas: number, inicio: number): Tarea[] 
     limite: desdeHoy(inicio + i * 4), completada: i < completadas,
   }))
 
+/** Mueve una fecha al siguiente día laborable para que los ejemplos tengan sentido. */
+const laborable = (dias: number, config: Configuracion) => {
+  let f = desdeHoy(dias)
+  while (!esLaborable(f, config)) f = sumarDias(f, 1)
+  return f
+}
+
+const momento = (dias: number) => `${desdeHoy(dias)}T13:00:00.000Z`
+
 // Una función, no una constante: cada demostración empieza con datos limpios.
-export const crearDatosDemo = (): Datos => ({
-  empleados: [
-    emp('e1', 'Valeria Rojas', 'valeria.rojas', 'Gerente de RR. HH.', 'Recursos Humanos', 'admin', null, 1600, 18),
-    emp('e2', 'Luis Fernández', 'luis.fernandez', 'Analista de soporte', 'Tecnología', 'trabajador', 'e6', 14, 15),
-    emp('e3', 'Camila Torres', 'camila.torres', 'Ejecutiva comercial', 'Ventas', 'trabajador', 'e10', 8, 15),
-    emp('e4', 'Andrés Medina', 'andres.medina', 'Contador', 'Finanzas', 'trabajador', 'e1', 900, 12),
-    emp('e5', 'Mariana Silva', 'mariana.silva', 'Coordinadora logística', 'Operaciones', 'trabajador', 'e8', 720, 9),
-    emp('e6', 'José Paredes', 'jose.paredes', 'Líder de desarrollo', 'Tecnología', 'supervisor', 'e1', 480, 14),
-    emp('e7', 'Daniela Núñez', 'daniela.nunez', 'Analista de selección', 'Recursos Humanos', 'trabajador', 'e1', 21, 15),
-    emp('e8', 'Ricardo Blanco', 'ricardo.blanco', 'Supervisor de almacén', 'Operaciones', 'supervisor', 'e1', 1300, 6),
-    emp('e9', 'Sofía Herrera', 'sofia.herrera', 'Asesora de ventas', 'Ventas', 'trabajador', 'e10', 1000, 4, false),
-    emp('e10', 'Gabriel Ortega', 'gabriel.ortega', 'Gerente de ventas', 'Ventas', 'supervisor', 'e1', 2100, 20),
-    emp('e11', 'Elena Castro', 'elena.castro', 'Desarrolladora web', 'Tecnología', 'trabajador', 'e6', 600, 13),
-  ],
-  solicitudes: [
-    { id: 's1', empleadoId: 'e2', tipo: 'Permiso por estudios', desde: desdeHoy(9), hasta: desdeHoy(11), motivo: 'Presentación de exámenes finales.', estado: 'Pendiente', creada: desdeHoy(-1) },
-    { id: 's2', empleadoId: 'e5', tipo: 'Vacaciones', desde: desdeHoy(20), hasta: desdeHoy(26), motivo: 'Viaje familiar programado.', estado: 'Pendiente', creada: desdeHoy(-2) },
-    { id: 's3', empleadoId: 'e6', tipo: 'Permiso personal', desde: desdeHoy(4), hasta: desdeHoy(6), motivo: 'Trámite de documentos personales.', estado: 'Pendiente', creada: desdeHoy(-3) },
-    { id: 's4', empleadoId: 'e4', tipo: 'Vacaciones', desde: desdeHoy(30), hasta: desdeHoy(37), motivo: 'Descanso anual correspondiente.', estado: 'Aprobada', creada: desdeHoy(-6), comentario: 'Aprobada. Coordina la entrega de pendientes.' },
-    { id: 's5', empleadoId: 'e8', tipo: 'Permiso personal', desde: desdeHoy(-5), hasta: desdeHoy(-3), motivo: 'Asunto familiar.', estado: 'Rechazada', creada: desdeHoy(-12), comentario: 'Coincide con el inventario general.' },
-    { id: 's6', empleadoId: 'e2', tipo: 'Permiso médico', desde: desdeHoy(-6), hasta: desdeHoy(-4), motivo: 'Consulta médica de control.', estado: 'Aprobada', creada: desdeHoy(-9), comentario: 'Aprobada.' },
-  ],
-  tareas: [...plan('e2', 2, -9), ...plan('e3', 1, -1), ...plan('e7', 5, -18)],
-  incidencias: [
-    { id: 'i1', empleadoId: 'e2', tipo: 'Reconocimiento', fecha: desdeHoy(-2), descripcion: 'Excelente disposición durante su primera semana.' },
-    { id: 'i2', empleadoId: 'e11', tipo: 'Retardo', fecha: desdeHoy(-3), descripcion: 'Llegada 25 minutos después de la hora establecida.' },
-    { id: 'i3', empleadoId: 'e5', tipo: 'Reconocimiento', fecha: desdeHoy(-8), descripcion: 'Mejora del proceso de despacho.' },
-    { id: 'i4', empleadoId: 'e2', tipo: 'Retardo', fecha: desdeHoy(-10), descripcion: 'Llegada 15 minutos tarde por fallas de transporte.' },
-    { id: 'i5', empleadoId: 'e8', tipo: 'Reposo', fecha: desdeHoy(-15), descripcion: 'Reposo de dos días, soporte consignado.' },
-    { id: 'i6', empleadoId: 'e4', tipo: 'Reposo', fecha: desdeHoy(-40), descripcion: 'Reposo de un día, soporte consignado.' },
-  ],
-})
+export function crearDatosDemo(): Datos {
+  const configuracion = crearConfiguracion()
+  const sol = (
+    id: string, empleadoId: string, tipo: TipoSolicitud, ini: number, duracion: number, motivo: string,
+    estado: EstadoSolicitud, comentario?: string, urgente = false,
+  ): Solicitud => {
+    const desde = laborable(ini, configuracion)
+    const creada = desdeHoy(Math.min(-1, ini - 5))
+    const historial = [{ fecha: momento(Math.min(-1, ini - 5)), actorId: empleadoId, accion: 'Solicitud enviada' }]
+    if (estado !== 'Pendiente') historial.push({ fecha: momento(Math.min(-1, ini - 4)), actorId: 'e1', accion: `Solicitud ${estado.toLowerCase()}`, ...(comentario ? { detalle: comentario } : {}) })
+    return {
+      id, empleadoId, tipo, desde, hasta: sumarDias(desde, duracion), motivo, estado, creada, urgente, historial,
+      ...(estado !== 'Pendiente' ? { resueltaPor: 'e1' } : {}), ...(comentario ? { comentario } : {}),
+    }
+  }
+
+  const solicitudes = [
+    sol('s1', 'e2', 'Permiso por estudios', 9, 2, 'Presentación de exámenes finales.', 'Pendiente'),
+    sol('s2', 'e5', 'Vacaciones', 20, 6, 'Viaje familiar programado.', 'Pendiente'),
+    sol('s3', 'e6', 'Permiso personal', 4, 1, 'Trámite de documentos personales.', 'Pendiente'),
+    sol('s4', 'e4', 'Vacaciones', 30, 7, 'Descanso anual correspondiente.', 'Aprobada', 'Aprobada. Coordina la entrega de pendientes.'),
+    sol('s5', 'e8', 'Permiso personal', -5, 2, 'Asunto familiar.', 'Rechazada', 'Coincide con el inventario general.'),
+    sol('s6', 'e2', 'Permiso médico', -6, 2, 'Consulta médica de control.', 'Aprobada', 'Aprobada.', true),
+    sol('s7', 'e11', 'Vacaciones', 2, 6, 'Descanso programado con la familia.', 'Aprobada', 'Aprobada.'),
+    sol('s8', 'e3', 'Permiso por estudios', -12, 1, 'Evaluación final del diplomado.', 'Aprobada', 'Aprobada.'),
+    sol('s9', 'e7', 'Permiso médico', -3, 1, 'Control médico programado.', 'Aprobada', 'Aprobada.'),
+    sol('s10', 'e5', 'Permiso por estudios', -15, 1, 'Examen de certificación logística.', 'Aprobada', 'Aprobada.'),
+    sol('s11', 'e10', 'Vacaciones', 12, 4, 'Descanso de fin de año.', 'Pendiente'),
+  ]
+
+  const soporte = (id: string, s: Solicitud, version: number, nombre: string, estado: Soporte['estado'], dias: number, observacion?: string): Soporte => ({
+    id, solicitudId: s.id, empleadoId: s.empleadoId, version, estado, fueraDePlazo: false,
+    archivo: { nombre, tamano: 184_320, tipo: 'application/pdf' }, cargadoEn: momento(dias),
+    ...(estado === 'Validado' || estado === 'Rechazado' ? { revisadoPor: 'e1', revisadoEn: momento(dias + 1) } : {}),
+    ...(observacion ? { observacion } : {}),
+  })
+  const porId = (id: string) => solicitudes.find((s) => s.id === id)!
+  const soportes = [
+    soporte('d1', porId('s6'), 1, 'constancia-medica.pdf', 'Rechazado', -3, 'El documento es ilegible. Presenta una copia más clara.'),
+    soporte('d2', porId('s9'), 1, 'recipe-control.pdf', 'Cargado', -1),
+    soporte('d3', porId('s10'), 1, 'constancia-examen.pdf', 'Validado', -12),
+  ]
+  for (const d of soportes) {
+    const s = porId(d.solicitudId)
+    s.historial.push({ fecha: d.cargadoEn, actorId: s.empleadoId, accion: `Soporte cargado (versión ${d.version})`, detalle: d.archivo.nombre })
+    if (d.revisadoEn) s.historial.push({ fecha: d.revisadoEn, actorId: 'e1', accion: `Soporte ${d.estado.toLowerCase()}`, ...(d.observacion ? { detalle: d.observacion } : {}) })
+  }
+
+  return {
+    empleados: [
+      emp('e1', 'Valeria Rojas', 'valeria.rojas', 'Gerente de RR. HH.', 'Recursos Humanos', 'admin', null, 1600, 18),
+      emp('e2', 'Luis Fernández', 'luis.fernandez', 'Analista de soporte', 'Tecnología', 'trabajador', 'e6', 14, 15),
+      emp('e3', 'Camila Torres', 'camila.torres', 'Ejecutiva comercial', 'Ventas', 'trabajador', 'e10', 8, 15),
+      emp('e4', 'Andrés Medina', 'andres.medina', 'Contador', 'Finanzas', 'trabajador', 'e1', 900, 12),
+      emp('e5', 'Mariana Silva', 'mariana.silva', 'Coordinadora logística', 'Operaciones', 'trabajador', 'e8', 720, 9),
+      emp('e6', 'José Paredes', 'jose.paredes', 'Líder de desarrollo', 'Tecnología', 'supervisor', 'e1', 480, 14),
+      emp('e7', 'Daniela Núñez', 'daniela.nunez', 'Analista de selección', 'Recursos Humanos', 'trabajador', 'e1', 21, 15),
+      emp('e8', 'Ricardo Blanco', 'ricardo.blanco', 'Supervisor de almacén', 'Operaciones', 'supervisor', 'e1', 1300, 6),
+      emp('e9', 'Sofía Herrera', 'sofia.herrera', 'Asesora de ventas', 'Ventas', 'trabajador', 'e10', 1000, 4, false),
+      emp('e10', 'Gabriel Ortega', 'gabriel.ortega', 'Gerente de ventas', 'Ventas', 'supervisor', 'e1', 2100, 20),
+      emp('e11', 'Elena Castro', 'elena.castro', 'Desarrolladora web', 'Tecnología', 'trabajador', 'e6', 600, 13),
+    ],
+    solicitudes,
+    tareas: [...plan('e2', 2, -9), ...plan('e3', 1, -1), ...plan('e7', 5, -18)],
+    incidencias: [
+      { id: 'i1', empleadoId: 'e2', tipo: 'Reconocimiento', fecha: desdeHoy(-2), descripcion: 'Excelente disposición durante su primera semana.' },
+      { id: 'i2', empleadoId: 'e11', tipo: 'Retardo', fecha: desdeHoy(-3), descripcion: 'Llegada 25 minutos después de la hora establecida.' },
+      { id: 'i3', empleadoId: 'e5', tipo: 'Reconocimiento', fecha: desdeHoy(-8), descripcion: 'Mejora del proceso de despacho.' },
+      { id: 'i4', empleadoId: 'e2', tipo: 'Retardo', fecha: desdeHoy(-10), descripcion: 'Llegada 15 minutos tarde por fallas de transporte.' },
+      { id: 'i5', empleadoId: 'e8', tipo: 'Reposo', fecha: desdeHoy(-15), descripcion: 'Reposo de dos días, soporte consignado.' },
+      { id: 'i6', empleadoId: 'e4', tipo: 'Reposo', fecha: desdeHoy(-40), descripcion: 'Reposo de un día, soporte consignado.' },
+    ],
+    soportes,
+    ausencias: [], // se calculan según quién mira
+    plantilla: {},
+    configuracion,
+  }
+}
+

@@ -5,11 +5,15 @@ import { ProveedorSesion } from '@/contexto/ProveedorSesion'
 import { useSesion } from '@/contexto/sesion'
 import { INICIO } from '@/dominio/permisos'
 import { Acceso } from '@/modulos/acceso/Acceso'
+import { CalendarioEquipo, CalendarioRRHH } from '@/modulos/calendario/Calendarios'
+import { Configuracion } from '@/modulos/configuracion/Configuracion'
+import { Documentos } from '@/modulos/documentos/Documentos'
 import { Empleados } from '@/modulos/empleados/Empleados'
 import { MiEquipo } from '@/modulos/equipo/MiEquipo'
 import { Incidencias } from '@/modulos/incidencias/Incidencias'
 import { Induccion } from '@/modulos/induccion/Induccion'
 import { DashboardRRHH, InicioPersonal } from '@/modulos/inicio/Inicio'
+import { FichaSolicitud } from '@/modulos/solicitudes/Ficha'
 import { Solicitudes } from '@/modulos/solicitudes/Solicitudes'
 import { NoEncontrada, Proteger } from '@/portales/comunes'
 import { ConsolaRRHH } from '@/portales/ConsolaRRHH'
@@ -41,10 +45,15 @@ export function App() {
             <Route element={<PortalPersonal />}>
               <Route path="/portal" element={<InicioPersonal />} />
               <Route path="/portal/solicitudes" element={<Solicitudes modo="personal" />} />
+              <Route path="/portal/vacaciones" element={<Solicitudes modo="personal" vista="Vacaciones" />} />
+              <Route path="/portal/permisos" element={<Solicitudes modo="personal" vista="Permiso" />} />
+              <Route path="/portal/solicitudes/:id" element={<FichaSolicitud modo="personal" />} />
+              <Route path="/portal/documentos" element={<Documentos modo="personal" />} />
               <Route path="/portal/induccion" element={<Induccion modo="personal" />} />
               <Route path="/portal/historial" element={<Incidencias modo="personal" />} />
               <Route element={<Proteger roles={['supervisor', 'admin']} />}>
                 <Route path="/equipo" element={<MiEquipo />} />
+                <Route path="/equipo/calendario" element={<CalendarioEquipo />} />
               </Route>
               <Route path="/portal/*" element={<NoEncontrada volver="/portal" />} />
             </Route>
@@ -55,6 +64,10 @@ export function App() {
               <Route path="/rrhh" element={<DashboardRRHH />} />
               <Route path="/rrhh/empleados" element={<Empleados />} />
               <Route path="/rrhh/solicitudes" element={<Solicitudes modo="gestion" />} />
+              <Route path="/rrhh/solicitudes/:id" element={<FichaSolicitud modo="gestion" />} />
+              <Route path="/rrhh/calendario" element={<CalendarioRRHH />} />
+              <Route path="/rrhh/documentos" element={<Documentos modo="gestion" />} />
+              <Route path="/rrhh/configuracion" element={<Configuracion />} />
               <Route path="/rrhh/induccion" element={<Induccion modo="gestion" />} />
               <Route path="/rrhh/incidencias" element={<Incidencias modo="gestion" />} />
               <Route path="/rrhh/*" element={<NoEncontrada volver="/rrhh" />} />

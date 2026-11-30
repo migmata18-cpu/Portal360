@@ -17,29 +17,42 @@ describe('datosVisibles', () => {
   it('un trabajador solo ve lo suyo', () => {
     const v = datosVisibles(datos, 'e2')
     expect(v.empleados.map((e) => e.id)).toEqual(['e2'])
-    expect(ajenos(v.solicitudes, 'e2')).toHaveLength(0)
-    expect(ajenos(v.tareas, 'e2')).toHaveLength(0)
-    expect(ajenos(v.incidencias, 'e2')).toHaveLength(0)
+    for (const lista of [v.solicitudes, v.tareas, v.incidencias, v.soportes]) expect(ajenos(lista, 'e2')).toHaveLength(0)
     expect(v.solicitudes.length).toBeGreaterThan(0)
   })
 
-  it('un supervisor ve fichas e inducción de su equipo, pero no sus solicitudes ni incidencias', () => {
-    const v = datosVisibles(datos, 'e6')
-    expect(v.empleados.map((e) => e.id).sort()).toEqual(['e11', 'e2', 'e6'])
-    expect(v.tareas.some((t) => t.empleadoId === 'e2')).toBe(true)
-    expect(ajenos(v.solicitudes, 'e6')).toHaveLength(0)
-    expect(ajenos(v.incidencias, 'e6')).toHaveLength(0)
-    expect(v.tareas.every((t) => ['e6', 'e2', 'e11'].includes(t.empleadoId))).toBe(true)
+  it('un trabajador ve la cobertura de su departamento sin saber de quién se trata', () => {
+    const v = datosVisibles(datos, 'e2')
+    expect(v.plantilla).toEqual({ Tecnología: 3 })
+    const ajenas = v.ausencias.filter((a) => a.empleadoId !== 'e2')
+    expect(ajenas.length).toBeGreaterThan(0)
+    expect(ajenas.every((a) => a.empleadoId === null && a.solicitudId === null && a.departamento === 'Tecnología')).toBe(true)
   })
 
-  it('RR. HH. ve todo', () => {
-    expect(datosVisibles(datos, 'e1')).toEqual(datos)
+  it('un supervisor ve fechas y categoría de su equipo, nunca motivos, tipos ni documentos', () => {
+    const v = datosVisibles(datos, 'e6')
+    expect(v.empleados.map((e) => e.id).sort()).toEqual(['e11', 'e2', 'e6'])
+    expect(ajenos(v.solicitudes, 'e6')).toHaveLength(0)
+    expect(ajenos(v.incidencias, 'e6')).toHaveLength(0)
+    expect(v.soportes).toHaveLength(0)
+    const delEquipo = v.ausencias.filter((a) => a.empleadoId && a.empleadoId !== 'e6')
+    expect(delEquipo.length).toBeGreaterThan(0)
+    expect(delEquipo.every((a) => a.solicitudId === null)).toBe(true)
+    expect(JSON.stringify(v.ausencias)).not.toMatch(/médic|motivo|Consulta/i)
+  })
+
+  it('RR. HH. ve todo, con enlace a cada ficha', () => {
+    const v = datosVisibles(datos, 'e1')
+    expect(v.solicitudes).toEqual(datos.solicitudes)
+    expect(v.soportes).toEqual(datos.soportes)
+    expect(v.ausencias.every((a) => a.solicitudId)).toBe(true)
+    expect(v.ausencias.some((a) => a.estado === ('Rechazada' as never))).toBe(false)
   })
 
   it('una cuenta inactiva o inexistente no ve datos de nadie', () => {
     const v = datosVisibles(datos, 'e9')
     expect(v.empleados.map((e) => e.id)).toEqual(['e9'])
-    expect([...v.solicitudes, ...v.tareas, ...v.incidencias]).toHaveLength(0)
+    expect([...v.solicitudes, ...v.tareas, ...v.incidencias, ...v.soportes, ...v.ausencias]).toHaveLength(0)
     expect(datosVisibles(datos, 'nadie').empleados).toHaveLength(0)
   })
 })
@@ -60,7 +73,6 @@ describe('validarSupervisor', () => {
   })
 
   it('impide ciclos de supervisión', () => {
-    // José (e6) depende de Valeria (e1): Valeria no puede depender de José.
     expect(validarSupervisor('e1', 'e6', empleados)).toMatch(/ciclo/)
   })
 

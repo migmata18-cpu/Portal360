@@ -1,5 +1,6 @@
 // Reglas de acceso por rol. Reflejan las políticas RLS previstas para Supabase.
-import type { Datos, Empleado, Rol } from '@/tipos'
+import { categoriaDe } from '@/datos/catalogos'
+import type { Ausencia, Datos, Departamento, Empleado, Rol, Solicitud } from '@/tipos'
 
 export const NOMBRE_ROL: Record<Rol, string> = {
   trabajador: 'Trabajador',
@@ -36,22 +37,65 @@ export function validarSupervisor(empleadoId: string, supervisorId: string | nul
   return undefined
 }
 
+/** Proyección de una solicitud para calendarios: sin motivo ni tipo de permiso. */
+function aAusencia(s: Solicitud, departamento: Departamento, ver: 'completa' | 'nombre' | 'anonima'): Ausencia {
+  return {
+    id: `a-${s.id}`,
+    solicitudId: ver === 'completa' ? s.id : null,
+    empleadoId: ver === 'anonima' ? null : s.empleadoId,
+    departamento,
+    categoria: categoriaDe(s.tipo),
+    estado: s.estado as Ausencia['estado'],
+    desde: s.desde,
+    hasta: s.hasta,
+  }
+}
+
 /**
  * Filtra los datos que una persona puede ver, como lo hará RLS:
- * RR. HH. ve todo; un supervisor ve además la ficha y la inducción de su equipo directo;
- * nadie ve solicitudes ni incidencias ajenas, salvo RR. HH.
+ * - RR. HH. ve todo.
+ * - Un supervisor ve la ficha, la inducción y las ausencias (sin motivo ni tipo) de su equipo directo.
+ * - Cada persona ve la cobertura de su departamento de forma anónima.
+ * - Solicitudes, soportes e incidencias ajenas solo los ve RR. HH.
  */
 export function datosVisibles(datos: Datos, usuarioId: string): Datos {
   const usuario = datos.empleados.find((e) => e.id === usuarioId)
-  if (!usuario?.activo) return { empleados: usuario ? [usuario] : [], solicitudes: [], tareas: [], incidencias: [] }
-  if (esGestor(usuario)) return datos
-  const equipo = puedeSupervisar(usuario) ? equipoDe(usuario.id, datos.empleados).map((e) => e.id) : []
+  const vacio = { solicitudes: [], tareas: [], incidencias: [], soportes: [], ausencias: [], plantilla: {} }
+  if (!usuario?.activo) return { ...datos, ...vacio, empleados: usuario ? [usuario] : [] }
+
+  const deptoDe = new Map(datos.empleados.map((e) => [e.id, e.departamento]))
+  const activos = datos.empleados.filter((e) => e.activo)
+  const gestor = esGestor(usuario)
+  const equipo = new Set(puedeSupervisar(usuario) ? equipoDe(usuario.id, datos.empleados).map((e) => e.id) : [])
+  const deptos = new Set<Departamento>(gestor
+    ? activos.map((e) => e.departamento)
+    : [usuario.departamento, ...datos.empleados.filter((e) => equipo.has(e.id)).map((e) => e.departamento)])
+
+  const plantilla: Datos['plantilla'] = {}
+  for (const e of activos) if (deptos.has(e.departamento)) plantilla[e.departamento] = (plantilla[e.departamento] ?? 0) + 1
+
+  const ausencias = datos.solicitudes
+    .filter((s) => s.estado !== 'Rechazada' && activos.some((e) => e.id === s.empleadoId))
+    .flatMap((s) => {
+      const depto = deptoDe.get(s.empleadoId)!
+      if (gestor || s.empleadoId === usuario.id) return [aAusencia(s, depto, 'completa')]
+      if (equipo.has(s.empleadoId)) return [aAusencia(s, depto, 'nombre')]
+      if (deptos.has(depto)) return [aAusencia(s, depto, 'anonima')]
+      return []
+    })
+
+  if (gestor) return { ...datos, ausencias, plantilla }
+
   const conEquipo = new Set([usuario.id, ...equipo])
   const propio = <T extends { empleadoId: string }>(x: T) => x.empleadoId === usuario.id
   return {
+    ...datos,
     empleados: datos.empleados.filter((e) => conEquipo.has(e.id)),
     solicitudes: datos.solicitudes.filter(propio),
     tareas: datos.tareas.filter((t) => conEquipo.has(t.empleadoId)),
     incidencias: datos.incidencias.filter(propio),
+    soportes: datos.soportes.filter(propio),
+    ausencias,
+    plantilla,
   }
 }

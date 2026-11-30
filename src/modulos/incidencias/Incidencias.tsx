@@ -4,7 +4,7 @@ import { Buscador, Campo, Encabezado, ErrorFormulario, Etiqueta, Filtro, Persona
 import { Modal } from '@/componentes/Modal'
 import { useSesion, useUsuario } from '@/contexto/sesion'
 import { useEnvio } from '@/contexto/useEnvio'
-import { TIPOS_INCIDENCIA } from '@/datos/demo'
+import { TIPOS_INCIDENCIA } from '@/datos/catalogos'
 import type { Modo, TipoIncidencia } from '@/tipos'
 import { formatear, hoy } from '@/utilidades/fechas'
 import { normalizar } from '@/utilidades/texto'

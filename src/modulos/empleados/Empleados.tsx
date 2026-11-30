@@ -4,7 +4,7 @@ import { Buscador, Campo, Encabezado, ErrorFormulario, Etiqueta, Filtro, Persona
 import { Modal } from '@/componentes/Modal'
 import { useSesion, useUsuario } from '@/contexto/sesion'
 import { useEnvio } from '@/contexto/useEnvio'
-import { DEPARTAMENTOS } from '@/datos/demo'
+import { DEPARTAMENTOS } from '@/datos/catalogos'
 import { NOMBRE_ROL, validarSupervisor } from '@/dominio/permisos'
 import type { CambiosEmpleado, Departamento, Empleado } from '@/tipos'
 import { formatear } from '@/utilidades/fechas'

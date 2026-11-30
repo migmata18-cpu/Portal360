@@ -5,31 +5,35 @@ export function aISO(fecha: Date): string {
   return `${fecha.getFullYear()}-${mes}-${dia}`
 }
 
-function aFecha(iso: string): Date {
+export function aFecha(iso: string): Date {
   const [anio, mes, dia] = iso.split('-').map(Number)
   return new Date(anio, mes - 1, dia)
 }
 
 export const hoy = () => aISO(new Date())
+export const ahora = () => new Date().toISOString()
 
-export function desdeHoy(dias: number): string {
-  const fecha = new Date()
+export function sumarDias(iso: string, dias: number): string {
+  const fecha = aFecha(iso)
   fecha.setDate(fecha.getDate() + dias)
   return aISO(fecha)
 }
 
-export const textoDias = (n: number) => (n === 1 ? '1 día hábil' : `${n} días hábiles`)
+export const desdeHoy = (dias: number) => sumarDias(hoy(), dias)
+
+/** Todas las fechas entre dos extremos, incluidos. */
+export function fechasEntre(desde: string, hasta: string): string[] {
+  const fechas: string[] = []
+  for (let f = desde; f <= hasta; f = sumarDias(f, 1)) fechas.push(f)
+  return fechas
+}
 
 export function formatear(iso: string): string {
   return aFecha(iso).toLocaleDateString('es-VE', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-// Cuenta de lunes a viernes, ambos extremos incluidos. No descuenta feriados.
-export function diasHabiles(desde: string, hasta: string): number {
-  let total = 0
-  const fin = aFecha(hasta)
-  for (const d = aFecha(desde); d <= fin; d.setDate(d.getDate() + 1)) {
-    if (d.getDay() !== 0 && d.getDay() !== 6) total++
-  }
-  return total
+export function formatearHora(isoCompleto: string): string {
+  return new Date(isoCompleto).toLocaleString('es-VE', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
+
+export const textoDias = (n: number) => (n === 1 ? '1 día hábil' : `${n} días hábiles`)

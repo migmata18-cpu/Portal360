@@ -1,10 +1,13 @@
-import { CalendarCheck, ClipboardCheck, Clock3, FileClock, Users, UsersRound } from 'lucide-react'
+import { CalendarCheck, ClipboardCheck, Clock3, FileCheck2, FileClock, FileWarning, ShieldAlert, Users, UsersRound } from 'lucide-react'
 import { Link } from 'react-router'
 import { Encabezado, Etiqueta, Indicador, Persona, Progreso, Vacio } from '@/componentes/Basicos'
 import { useSesion, useUsuario } from '@/contexto/sesion'
+import { alertasCobertura } from '@/dominio/cobertura'
+import { estadoDocumental, necesitaAccion, resumenDocumental } from '@/dominio/documentos'
 import { equipoDe, puedeSupervisar } from '@/dominio/permisos'
+import type { Departamento } from '@/tipos'
 import type { Empleado, Solicitud, Tarea } from '@/tipos'
-import { desdeHoy, formatear, textoDias } from '@/utilidades/fechas'
+import { desdeHoy, formatear, hoy, textoDias } from '@/utilidades/fechas'
 
 const porcentaje = (tareas: Tarea[]) =>
   tareas.length ? `${Math.round((tareas.filter((t) => t.completada).length / tareas.length) * 100)} %` : 'Sin tareas'
@@ -48,15 +51,19 @@ function ProgresoInduccion({ personas, tareas, ruta }: { personas: Empleado[]; t
 }
 
 export function InicioPersonal() {
-  const { empleados, solicitudes, tareas, incidencias } = useSesion()
+  const { empleados, solicitudes, tareas, incidencias, soportes, configuracion } = useSesion()
   const usuario = useUsuario()
   const mias = solicitudes.filter((s) => s.empleadoId === usuario.id)
+  const porAtender = mias.filter((s) => necesitaAccion(estadoDocumental(s, soportes, configuracion, hoy()))).length
   const misTareas = tareas.filter((t) => t.empleadoId === usuario.id)
   const equipo = puedeSupervisar(usuario) ? equipoDe(usuario.id, empleados) : []
 
   return (
     <>
       <Encabezado titulo={`Hola, ${usuario.nombre.split(' ')[0]}`} texto="Este es el resumen de tu actividad." />
+      {porAtender > 0 && (
+        <p className="alerta"><FileWarning size={18} aria-hidden />
+          <span>Tienes {porAtender === 1 ? '1 soporte documental pendiente' : `${porAtender} soportes documentales pendientes`}. <Link to="/portal/documentos">Revisar mis documentos</Link></span></p>)}
       <section className="indicadores" aria-label="Indicadores">
         <Indicador titulo="Vacaciones disponibles" valor={usuario.diasVacaciones} detalle="días hábiles" icono={CalendarCheck} />
         <Indicador titulo="Solicitudes pendientes" valor={mias.filter((s) => s.estado === 'Pendiente').length} detalle="en revisión" icono={Clock3} />
@@ -76,9 +83,12 @@ export function InicioPersonal() {
 }
 
 export function DashboardRRHH() {
-  const { empleados, solicitudes, tareas, incidencias } = useSesion()
+  const { empleados, solicitudes, tareas, soportes, ausencias, plantilla, configuracion } = useSesion()
   const usuario = useUsuario()
   const activos = empleados.filter((e) => e.activo)
+  const docs = resumenDocumental(solicitudes, soportes, configuracion, hoy())
+  const alertas = alertasCobertura(Object.keys(plantilla) as Departamento[], hoy(), 14, ausencias, plantilla, configuracion)
+  const criticas = alertas.filter((a) => a.cobertura.nivel === 'Crítica')
   const tareasActivas = tareas.filter((t) => activos.some((e) => e.id === t.empleadoId))
   const nombre = (id: string) => empleados.find((e) => e.id === id)?.nombre ?? 'Sin nombre'
 
@@ -88,13 +98,24 @@ export function DashboardRRHH() {
       <section className="indicadores" aria-label="Indicadores">
         <Indicador titulo="Empleados activos" valor={activos.length} detalle={`${empleados.length} fichas registradas`} icono={Users} />
         <Indicador titulo="Solicitudes pendientes" valor={solicitudes.filter((s) => s.estado === 'Pendiente').length} detalle="por revisar" icono={Clock3} />
-        <Indicador titulo="Avance de inducción" valor={porcentaje(tareasActivas)} detalle={`${tareasActivas.filter((t) => t.completada).length} de ${tareasActivas.length} tareas`} icono={ClipboardCheck} />
-        <Indicador titulo="Incidencias" valor={incidencias.filter((i) => i.fecha >= desdeHoy(-30)).length} detalle="en los últimos 30 días" icono={FileClock} />
+        <Indicador titulo="Inducción" valor={porcentaje(tareasActivas)} detalle={`${tareasActivas.filter((t) => t.completada).length} de ${tareasActivas.length} tareas`} icono={ClipboardCheck} />
+        <Indicador titulo="Cumplimiento documental" valor={`${docs.cumplimiento} %`} detalle={`${docs.porRevisar} por revisar, ${docs.vencidos} vencidos`} icono={FileCheck2} />
+        <Indicador titulo="Alertas de cobertura" valor={criticas.length} detalle={`días críticos en 14 días (${alertas.length - criticas.length} en atención)`} icono={ShieldAlert} />
       </section>
       <div className="dos-columnas">
         <Recientes solicitudes={solicitudes} ruta="/rrhh/solicitudes" nombre={nombre} />
-        <ProgresoInduccion personas={activos} tareas={tareas} ruta="/rrhh/induccion" />
+        <section className="tarjeta">
+          <div className="titulo-tarjeta"><h2>Cobertura en los próximos 14 días</h2><Link to="/rrhh/calendario">Ver calendario</Link></div>
+          {alertas.length === 0 ? <Vacio titulo="Cobertura adecuada" texto="Ningún departamento tiene alertas." /> : (
+            <ul className="lista">{alertas.slice(0, 5).map((a) => (
+              <li key={`${a.fecha}${a.departamento}`}>
+                <div><strong>{a.departamento}</strong><small>{formatear(a.fecha)}: {a.cobertura.disponibles} de {a.cobertura.total} disponibles</small></div>
+                <Etiqueta valor={a.cobertura.nivel} />
+              </li>))}
+            </ul>)}
+        </section>
       </div>
+      <div className="separada"><ProgresoInduccion personas={activos} tareas={tareas} ruta="/rrhh/induccion" /></div>
       <p className="suave pie-nota">Saldo propio: {textoDias(usuario.diasVacaciones)}. Tus solicitudes personales están en Mi Portal.</p>
     </>
   )

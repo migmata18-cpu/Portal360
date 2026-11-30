@@ -1,6 +1,6 @@
-import { CalendarDays, ClipboardCheck, FileClock, LayoutDashboard, Menu, Orbit, UserRound, Users, X } from 'lucide-react'
+import { CalendarDays, CalendarRange, ClipboardCheck, FileCheck2, FileClock, LayoutDashboard, Menu, Orbit, Settings, UserRound, Users, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet } from 'react-router'
+import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { Persona } from '@/componentes/Basicos'
 import { useUsuario } from '@/contexto/sesion'
 import { BarraDemo } from './comunes'
@@ -10,16 +10,22 @@ const ENLACES = [
   { ruta: '/rrhh', texto: 'Dashboard', icono: LayoutDashboard },
   { ruta: '/rrhh/empleados', texto: 'Empleados', icono: Users },
   { ruta: '/rrhh/solicitudes', texto: 'Permisos y vacaciones', icono: CalendarDays },
+  { ruta: '/rrhh/calendario', texto: 'Calendario', icono: CalendarRange },
+  { ruta: '/rrhh/documentos', texto: 'Documentos', icono: FileCheck2 },
   { ruta: '/rrhh/induccion', texto: 'Inducción', icono: ClipboardCheck },
   { ruta: '/rrhh/incidencias', texto: 'Incidencias', icono: FileClock },
+  { ruta: '/rrhh/configuracion', texto: 'Configuración', icono: Settings },
 ]
 const TITULOS = Object.fromEntries(ENLACES.map((e) => [e.ruta, e.texto]))
+// Las fichas (/rrhh/solicitudes/:id) mantienen activa la sección de solicitudes.
+const activa = (ruta: string, actual: string) => ruta === '/rrhh' ? actual === '/rrhh' : actual === ruta || actual.startsWith(`${ruta}/`)
 
 /** Consola de Recursos Humanos: menú lateral azul oscuro. */
 export function ConsolaRRHH() {
   const usuario = useUsuario()
   const [abierto, setAbierto] = useState(false)
   const actual = useTitulo(TITULOS)
+  const { pathname } = useLocation()
 
   useEffect(() => {
     if (!abierto) return
@@ -39,7 +45,7 @@ export function ConsolaRRHH() {
         </div>
         <nav aria-label="Menú de Recursos Humanos">
           {ENLACES.map(({ ruta, texto, icono: Icono }) => (
-            <NavLink key={ruta} to={ruta} end onClick={() => setAbierto(false)}><Icono size={20} aria-hidden />{texto}</NavLink>
+            <NavLink key={ruta} to={ruta} className={activa(ruta, pathname) ? 'active' : ''} aria-current={activa(ruta, pathname) ? 'page' : undefined} onClick={() => setAbierto(false)}><Icono size={20} aria-hidden />{texto}</NavLink>
           ))}
         </nav>
         <div className="pie-lateral">
