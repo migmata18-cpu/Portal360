@@ -1,6 +1,7 @@
 # Publicación de Portal360 en Netlify.
 [build]
-  command = "npm run lint && npm run build"
+  # Si fallan el revisor, las pruebas o la compilación, Netlify no publica.
+  command = "npm run lint && npm test && npm run build"
   publish = "dist"
 
 [build.environment]
