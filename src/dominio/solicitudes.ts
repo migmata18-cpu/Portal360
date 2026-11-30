@@ -1,5 +1,5 @@
 import type { Empleado, Solicitud, TipoSolicitud } from '@/tipos'
-import { diasHabiles, hoy, textoDias } from './fechas'
+import { diasHabiles, hoy, textoDias } from '@/utilidades/fechas'
 
 export interface DatosSolicitud {
   tipo: TipoSolicitud

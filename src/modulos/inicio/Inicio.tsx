@@ -1,0 +1,101 @@
+import { CalendarCheck, ClipboardCheck, Clock3, FileClock, Users, UsersRound } from 'lucide-react'
+import { Link } from 'react-router'
+import { Encabezado, Etiqueta, Indicador, Persona, Progreso, Vacio } from '@/componentes/Basicos'
+import { useSesion, useUsuario } from '@/contexto/sesion'
+import { equipoDe, puedeSupervisar } from '@/dominio/permisos'
+import type { Empleado, Solicitud, Tarea } from '@/tipos'
+import { desdeHoy, formatear, textoDias } from '@/utilidades/fechas'
+
+const porcentaje = (tareas: Tarea[]) =>
+  tareas.length ? `${Math.round((tareas.filter((t) => t.completada).length / tareas.length) * 100)} %` : 'Sin tareas'
+
+function Recientes({ solicitudes, ruta, nombre }: { solicitudes: Solicitud[]; ruta: string; nombre?: (id: string) => string }) {
+  const recientes = [...solicitudes].sort((a, b) => b.creada.localeCompare(a.creada)).slice(0, 5)
+  return (
+    <section className="tarjeta">
+      <div className="titulo-tarjeta"><h2>Solicitudes recientes</h2><Link to={ruta}>Ver todas</Link></div>
+      {recientes.length === 0
+        ? <Vacio titulo="Sin solicitudes" texto="Las solicitudes aparecerán aquí." />
+        : <ul className="lista">{recientes.map((s) => (
+            <li key={s.id}>
+              {nombre
+                ? <Persona nombre={nombre(s.empleadoId)} detalle={`${s.tipo}, ${formatear(s.desde)}`} />
+                : <div><strong>{s.tipo}</strong><small>{formatear(s.desde)}</small></div>}
+              <Etiqueta valor={s.estado} />
+            </li>))}
+          </ul>}
+    </section>
+  )
+}
+
+function ProgresoInduccion({ personas, tareas, ruta }: { personas: Empleado[]; tareas: Tarea[]; ruta: string }) {
+  const conPlan = personas.filter((e) => tareas.some((t) => t.empleadoId === e.id))
+  return (
+    <section className="tarjeta">
+      <div className="titulo-tarjeta"><h2>Progreso de inducción</h2><Link to={ruta}>Ver detalle</Link></div>
+      {conPlan.length === 0
+        ? <Vacio titulo="Sin inducciones" texto="No hay tareas asignadas." />
+        : <ul className="lista vertical">{conPlan.map((e) => {
+            const propias = tareas.filter((t) => t.empleadoId === e.id)
+            return (
+              <li key={e.id}>
+                <Persona nombre={e.nombre} detalle={e.cargo} />
+                <Progreso nombre={e.nombre} hechas={propias.filter((t) => t.completada).length} total={propias.length} />
+              </li>)
+          })}</ul>}
+    </section>
+  )
+}
+
+export function InicioPersonal() {
+  const { empleados, solicitudes, tareas, incidencias } = useSesion()
+  const usuario = useUsuario()
+  const mias = solicitudes.filter((s) => s.empleadoId === usuario.id)
+  const misTareas = tareas.filter((t) => t.empleadoId === usuario.id)
+  const equipo = puedeSupervisar(usuario) ? equipoDe(usuario.id, empleados) : []
+
+  return (
+    <>
+      <Encabezado titulo={`Hola, ${usuario.nombre.split(' ')[0]}`} texto="Este es el resumen de tu actividad." />
+      <section className="indicadores" aria-label="Indicadores">
+        <Indicador titulo="Vacaciones disponibles" valor={usuario.diasVacaciones} detalle="días hábiles" icono={CalendarCheck} />
+        <Indicador titulo="Solicitudes pendientes" valor={mias.filter((s) => s.estado === 'Pendiente').length} detalle="en revisión" icono={Clock3} />
+        <Indicador titulo="Mi inducción" valor={porcentaje(misTareas)} detalle={misTareas.length ? `${misTareas.filter((t) => t.completada).length} de ${misTareas.length} tareas` : 'No tienes un plan asignado'} icono={ClipboardCheck} />
+        {equipo.length > 0
+          ? <Indicador titulo="Mi equipo" valor={equipo.length} detalle={equipo.length === 1 ? 'persona a cargo' : 'personas a cargo'} icono={UsersRound} />
+          : <Indicador titulo="Incidencias" valor={incidencias.filter((i) => i.fecha >= desdeHoy(-30)).length} detalle="en los últimos 30 días" icono={FileClock} />}
+      </section>
+      <div className="dos-columnas">
+        <Recientes solicitudes={mias} ruta="/portal/solicitudes" />
+        {equipo.length > 0
+          ? <ProgresoInduccion personas={equipo} tareas={tareas} ruta="/equipo" />
+          : <ProgresoInduccion personas={[usuario]} tareas={misTareas} ruta="/portal/induccion" />}
+      </div>
+    </>
+  )
+}
+
+export function DashboardRRHH() {
+  const { empleados, solicitudes, tareas, incidencias } = useSesion()
+  const usuario = useUsuario()
+  const activos = empleados.filter((e) => e.activo)
+  const tareasActivas = tareas.filter((t) => activos.some((e) => e.id === t.empleadoId))
+  const nombre = (id: string) => empleados.find((e) => e.id === id)?.nombre ?? 'Sin nombre'
+
+  return (
+    <>
+      <Encabezado titulo={`Hola, ${usuario.nombre.split(' ')[0]}`} texto="Este es el estado de tu organización." />
+      <section className="indicadores" aria-label="Indicadores">
+        <Indicador titulo="Empleados activos" valor={activos.length} detalle={`${empleados.length} fichas registradas`} icono={Users} />
+        <Indicador titulo="Solicitudes pendientes" valor={solicitudes.filter((s) => s.estado === 'Pendiente').length} detalle="por revisar" icono={Clock3} />
+        <Indicador titulo="Avance de inducción" valor={porcentaje(tareasActivas)} detalle={`${tareasActivas.filter((t) => t.completada).length} de ${tareasActivas.length} tareas`} icono={ClipboardCheck} />
+        <Indicador titulo="Incidencias" valor={incidencias.filter((i) => i.fecha >= desdeHoy(-30)).length} detalle="en los últimos 30 días" icono={FileClock} />
+      </section>
+      <div className="dos-columnas">
+        <Recientes solicitudes={solicitudes} ruta="/rrhh/solicitudes" nombre={nombre} />
+        <ProgresoInduccion personas={activos} tareas={tareas} ruta="/rrhh/induccion" />
+      </div>
+      <p className="suave pie-nota">Saldo propio: {textoDias(usuario.diasVacaciones)}. Tus solicitudes personales están en Mi Portal.</p>
+    </>
+  )
+}

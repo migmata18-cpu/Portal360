@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Award, Ban, CircleCheck, CircleX, Clock3, HeartPulse, Inbox, Search, TimerOff } from 'lucide-react'
+import { Award, Ban, CircleAlert, CircleCheck, CircleX, Clock3, HeartPulse, Inbox, LoaderCircle, Search, ShieldCheck, TimerOff, UserRound, UsersRound } from 'lucide-react'
 import { useId, type ReactElement, type ReactNode, cloneElement } from 'react'
 import { iniciales } from '@/utilidades/texto'
 
@@ -14,6 +14,9 @@ const ESTILOS: Record<string, [string, LucideIcon]> = {
   Retardo: ['ambar', Clock3],
   Reposo: ['azul', HeartPulse],
   Reconocimiento: ['verde', Award],
+  Trabajador: ['gris', UserRound],
+  Supervisor: ['azul', UsersRound],
+  'RR. HH.': ['marino', ShieldCheck],
 }
 
 export function Etiqueta({ valor }: { valor: string }) {
@@ -86,4 +89,22 @@ export function Filtro({ nombre, todos, opciones, valor, cambiar }: PropsFiltro)
       {opciones.map((o) => <option key={o}>{o}</option>)}
     </select>
   )
+}
+
+export function Indicador({ titulo, valor, detalle, icono: Icono }: { titulo: string; valor: string | number; detalle: string; icono: LucideIcon }) {
+  return (
+    <article className="tarjeta indicador">
+      <div><span>{titulo}</span><Icono size={20} aria-hidden /></div>
+      <strong>{valor}</strong><small>{detalle}</small>
+    </article>
+  )
+}
+
+export function ErrorFormulario({ mensaje }: { mensaje: string }) {
+  if (!mensaje) return null
+  return <p className="alerta" role="alert"><CircleAlert size={18} aria-hidden />{mensaje}</p>
+}
+
+export function Cargando() {
+  return <div className="cargando" role="status"><LoaderCircle size={28} aria-hidden />Cargando información…</div>
 }

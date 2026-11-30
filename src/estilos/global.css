@@ -168,12 +168,17 @@ dialog h2 { font-size: 1.2rem; }
   .principal main { padding: 24px; }
   .barra-demo { padding: 8px 24px; }
 }
-@media (max-width: 900px) {
+/* Las tablas pasan a tarjetas según el ancho de su contenedor, no de la ventana. */
+.tarjeta { container-type: inline-size; }
+@container (max-width: 860px) {
   thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   table, tbody, tr, td { display: block; }
   tr { border: 1px solid var(--borde); border-radius: 8px; padding: 6px 14px; margin-bottom: 12px; }
   td { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; justify-items: start; gap: 10px; padding: 8px 0; }
   td::before { content: attr(data-etiqueta); font-size: 0.82rem; color: var(--suave); }
+  td .progreso { width: 100%; }
+  td > * { max-width: 100%; }
+  td .persona small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 @media (max-width: 720px) {
   .acceso { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
@@ -195,3 +200,52 @@ dialog h2 { font-size: 1.2rem; }
   .zona-aviso { right: 16px; bottom: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Fase 2A: portales separados */
+.marca small { display: block; font-size: 0.72rem; font-weight: 500; letter-spacing: 0.02em; color: inherit; opacity: 0.75; }
+.marino { background: var(--marino); color: #fff; }
+.alerta { display: flex; gap: 8px; padding: 10px 12px; border-radius: 8px; background: #fdeae8; color: #962019; font-size: 0.9rem; }
+.cargando { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 60svh; color: var(--suave); }
+.cargando svg { animation: girar 1s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+.espacio { margin: 32px 16px; }
+.pie-nota { margin-top: 16px; font-size: 0.87rem; }
+.enlace-boton { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border: 1px solid var(--borde); border-radius: 8px; background: var(--blanco); color: var(--enlace); font-weight: 600; }
+.enlace-boton:hover { background: var(--accion-suave); }
+.sesion-demo { display: flex; align-items: center; gap: 10px; }
+a.salir { text-decoration: none; }
+.cuenta-demo { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; border: 1px solid var(--control); border-radius: 8px; background: var(--blanco); text-align: left; }
+.cuenta-demo:hover { border-color: var(--enlace); background: var(--accion-suave); }
+.cuenta-demo > svg:first-child { color: var(--enlace); }
+.cuenta-demo span { flex: 1; min-width: 0; }
+.datos-fijos { display: grid; grid-template-columns: 1fr auto; gap: 16px; padding: 12px; border-radius: 8px; background: var(--fondo); overflow-wrap: anywhere; }
+.proxima { display: flex; gap: 14px; align-items: flex-start; margin-top: 16px; border-style: dashed; }
+.proxima > svg { color: var(--enlace); margin-top: 2px; }
+
+/* Mi Portal: cabecera clara y pestañas superiores */
+.portal { min-height: 100svh; }
+.portal-cabecera { position: sticky; top: 0; z-index: 10; background: var(--blanco); border-bottom: 1px solid var(--borde); }
+.portal-fila { display: flex; align-items: center; justify-content: space-between; gap: 16px; max-width: 1280px; margin: 0 auto; padding: 14px 32px 6px; }
+.portal-fila .marca { padding: 0; color: var(--marino); }
+.portal-fila .marca > svg { color: #2b8fd4; }
+.pestanas { display: flex; gap: 4px; max-width: 1280px; margin: 0 auto; padding: 0 24px; overflow-x: auto; scrollbar-width: none; }
+.pestanas a { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 12px; border-bottom: 3px solid transparent; color: var(--suave); font-weight: 500; text-decoration: none; white-space: nowrap; }
+.pestanas a:hover { color: var(--texto); }
+.pestanas a.active { border-bottom-color: var(--accion); color: var(--marino); font-weight: 600; }
+.portal-contenido { max-width: 1280px; margin: 0 auto; padding: 32px; }
+
+@media (max-width: 1023px) {
+  .portal-fila { padding: 12px 24px 4px; }
+  .pestanas { padding: 0 16px; }
+  .portal-contenido { padding: 24px; }
+}
+@media (max-width: 560px) {
+  .portal-fila { padding: 10px 16px 2px; }
+  .portal-fila .persona small { display: none; }
+  .pestanas { padding: 0 8px; }
+  .pestanas a { padding: 0 10px; }
+  .pestanas a svg { display: none; }
+  .portal-contenido { padding: 20px 16px; }
+  .barra-demo .sesion-demo { width: 100%; justify-content: space-between; }
+  .datos-fijos { grid-template-columns: 1fr; }
+}

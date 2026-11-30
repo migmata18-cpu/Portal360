@@ -1,43 +1,28 @@
 import { CircleCheck } from 'lucide-react'
-import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router'
-import { Vacio } from '@/componentes/Basicos'
-import { Estructura } from '@/componentes/Estructura'
-import { useDemo } from '@/contexto/demo'
-import { ProveedorDemo } from '@/contexto/ProveedorDemo'
-import { Acceso } from '@/paginas/Acceso'
-import { Dashboard } from '@/paginas/Dashboard'
-import { Empleados } from '@/paginas/Empleados'
-import { Incidencias } from '@/paginas/Incidencias'
-import { Induccion } from '@/paginas/Induccion'
-import { Solicitudes } from '@/paginas/Solicitudes'
-
-function SoloAdmin() {
-  const { rol } = useDemo()
-  if (rol === 'admin') return <Empleados />
-  return (
-    <div className="tarjeta centrado">
-      <Vacio titulo="Acceso restringido" texto="Esta sección es solo para administradores de Recursos Humanos." />
-      <Link className="boton" to="/dashboard">Volver al dashboard</Link>
-    </div>
-  )
-}
-
-function NoEncontrada() {
-  return (
-    <div className="tarjeta centrado">
-      <Vacio titulo="Página no encontrada" texto="La dirección no existe en Portal360." />
-      <Link className="boton" to="/dashboard">Volver al dashboard</Link>
-    </div>
-  )
-}
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { Cargando } from '@/componentes/Basicos'
+import { ProveedorSesion } from '@/contexto/ProveedorSesion'
+import { useSesion } from '@/contexto/sesion'
+import { INICIO } from '@/dominio/permisos'
+import { Acceso } from '@/modulos/acceso/Acceso'
+import { Empleados } from '@/modulos/empleados/Empleados'
+import { MiEquipo } from '@/modulos/equipo/MiEquipo'
+import { Incidencias } from '@/modulos/incidencias/Incidencias'
+import { Induccion } from '@/modulos/induccion/Induccion'
+import { DashboardRRHH, InicioPersonal } from '@/modulos/inicio/Inicio'
+import { Solicitudes } from '@/modulos/solicitudes/Solicitudes'
+import { NoEncontrada, Proteger } from '@/portales/comunes'
+import { ConsolaRRHH } from '@/portales/ConsolaRRHH'
+import { PortalPersonal } from '@/portales/PortalPersonal'
 
 function Entrada() {
-  const { rol } = useDemo()
-  return rol ? <Navigate to="/dashboard" replace /> : <Acceso />
+  const { usuario, cargando } = useSesion()
+  if (cargando) return <Cargando />
+  return usuario ? <Navigate to={INICIO[usuario.rol]} replace /> : <Acceso />
 }
 
 function Aviso() {
-  const { aviso } = useDemo()
+  const { aviso } = useSesion()
   return (
     <div className="zona-aviso" role="status">
       {aviso && <div className="aviso" key={aviso.id}><CircleCheck size={20} aria-hidden />{aviso.texto}</div>}
@@ -47,21 +32,40 @@ function Aviso() {
 
 export function App() {
   return (
-    <ProveedorDemo>
+    <ProveedorSesion>
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Entrada />} />
-          <Route element={<Estructura />}>
-            <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/empleados" element={<SoloAdmin />} />
-            <Route path="/solicitudes" element={<Solicitudes />} />
-            <Route path="/induccion" element={<Induccion />} />
-            <Route path="/incidencias" element={<Incidencias />} />
-            <Route path="*" element={<NoEncontrada />} />
+
+          <Route element={<Proteger roles={['trabajador', 'supervisor', 'admin']} />}>
+            <Route element={<PortalPersonal />}>
+              <Route path="/portal" element={<InicioPersonal />} />
+              <Route path="/portal/solicitudes" element={<Solicitudes modo="personal" />} />
+              <Route path="/portal/induccion" element={<Induccion modo="personal" />} />
+              <Route path="/portal/historial" element={<Incidencias modo="personal" />} />
+              <Route element={<Proteger roles={['supervisor', 'admin']} />}>
+                <Route path="/equipo" element={<MiEquipo />} />
+              </Route>
+              <Route path="/portal/*" element={<NoEncontrada volver="/portal" />} />
+            </Route>
           </Route>
+
+          <Route element={<Proteger roles={['admin']} />}>
+            <Route element={<ConsolaRRHH />}>
+              <Route path="/rrhh" element={<DashboardRRHH />} />
+              <Route path="/rrhh/empleados" element={<Empleados />} />
+              <Route path="/rrhh/solicitudes" element={<Solicitudes modo="gestion" />} />
+              <Route path="/rrhh/induccion" element={<Induccion modo="gestion" />} />
+              <Route path="/rrhh/incidencias" element={<Incidencias modo="gestion" />} />
+              <Route path="/rrhh/*" element={<NoEncontrada volver="/rrhh" />} />
+            </Route>
+          </Route>
+
+          {/* Direcciones antiguas y desconocidas: cada quien vuelve a su portal. */}
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
       <Aviso />
-    </ProveedorDemo>
+    </ProveedorSesion>
   )
 }
