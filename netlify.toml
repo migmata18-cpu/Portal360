@@ -1,0 +1,23 @@
+# Publicación de Portal360 en Netlify.
+[build]
+  command = "npm run lint && npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# React Router: cualquier ruta abre la aplicación.
+# Netlify entrega primero los archivos que sí existen.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    # Demostración temporal: pide a los buscadores que no la indexen.
+    X-Robots-Tag = "noindex, nofollow"
