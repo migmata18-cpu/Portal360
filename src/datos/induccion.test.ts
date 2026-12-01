@@ -208,6 +208,19 @@ describe('inducción: reconocimientos automáticos', () => {
     expect(todos.filter((x) => x.tipo === 'Campeón de inducción' && x.cohorte === hoy().slice(0, 7))).toHaveLength(1)
   })
 
+  it('aplica el máximo de correcciones configurado por RR. HH.', async () => {
+    for (const [maximo, esperado] of [[0, false], [1, true]] as const) {
+      const r = repo((d) => { d.configuracion.induccion.maxCorrecciones = maximo })
+      await r.asignarInduccion('e1', { empleadoId: 'e4', plantillaId: 'p-general', inicio: hoy() })
+      const id = (await r.cargar('e4')).inducciones[0].id
+      await r.entregarTarea('e4', id, 'bienvenida-1', entrega)
+      await r.revisarTarea('e1', id, 'bienvenida-1', false, 'Falta la firma.')
+      await completarTodo(r, id, 'e4', 'e1')
+      const tipos = (await r.cargar('e4')).reconocimientos.map((x) => x.tipo)
+      expect(tipos.includes('Onboarding Estrella')).toBe(esperado)
+    }
+  })
+
   it('con entregas fuera de plazo solo registra la inducción completada', async () => {
     const r = repo()
     await completarTodo(r, 'r-e2', 'e2', 'e6')

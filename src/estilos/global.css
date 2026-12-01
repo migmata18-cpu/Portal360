@@ -454,3 +454,61 @@ dialog.ancho { width: min(980px, calc(100vw - 32px)); }
   .etapa-datos { grid-template-columns: minmax(0, 1fr); }
   .tarea-cabeza { flex-direction: column; }
 }
+
+/* Fase 2E: desempeño */
+.rejilla-objetivos { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+.objetivo { display: grid; gap: 10px; align-content: start; }
+.objetivo .cifras dd { font-size: 1.15rem; }
+.objetivo .cifras dd.unidad { font-size: 0.95rem; font-weight: 600; overflow-wrap: anywhere; }
+.total-resultado { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 12px 14px; border-radius: 8px; background: var(--accion-suave); }
+.total-resultado svg { color: var(--enlace); }
+.escala summary { padding: 0; }
+.escala .detalle { margin-top: 8px; }
+.detalle.compacto > div { padding: 6px 0; grid-template-columns: 180px minmax(0, 1fr); }
+.cita { margin: 0; padding: 10px 14px; border-left: 3px solid var(--accion); background: var(--fondo); border-radius: 0 8px 8px 0; }
+.respuesta { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: var(--accion-suave); font-size: 0.9rem; }
+.evaluacion-cuerpo { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(260px, 1fr); align-items: start; gap: 16px; margin-top: 16px; }
+.resumen-evaluacion { position: sticky; top: 130px; }
+.puntuacion { font-size: 2.4rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; margin: 4px 0 8px; }
+.puntuacion small { display: inline; font-size: 1rem; font-weight: 500; }
+.indicador-form { display: grid; gap: 12px; margin: 0; padding: 18px; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--blanco); min-width: 0; }
+.indicador-form legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 6px; font-weight: 700; }
+.indicador-form .peso { padding: 2px 8px; border-radius: 6px; background: var(--marino); color: #fff; font-size: 0.82rem; }
+.niveles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.nivel { position: relative; display: grid; justify-items: center; gap: 2px; min-height: 64px; padding: 8px 4px; border: 1px solid var(--control); border-radius: 8px; background: var(--blanco); text-align: center; cursor: pointer; }
+.nivel input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
+.nivel b { font-size: 1.1rem; }
+.nivel small { font-size: 0.72rem; line-height: 1.2; }
+.nivel:hover { background: var(--accion-suave); }
+.nivel.elegido { border-color: var(--marino); background: var(--marino); color: #fff; }
+.nivel.elegido small { color: #d5e0ee; }
+.nivel:has(input:focus-visible) { outline: 3px solid #1a7cc4; outline-offset: 2px; }
+.calculo { display: flex; align-items: flex-start; gap: 6px; font-size: 0.87rem; }
+.calculo svg { margin-top: 3px; color: var(--enlace); }
+.distribucion { display: grid; gap: 10px; margin: 8px 0 0; padding: 0; list-style: none; }
+.distribucion li { display: grid; grid-template-columns: 130px minmax(0, 1fr) 80px; align-items: center; gap: 10px; }
+.dist-nombre { font-weight: 600; font-size: 0.9rem; }
+.dist-nombre small { font-weight: 400; }
+.dist-barra { height: 12px; border-radius: 4px; background: #eef2f6; overflow: hidden; }
+.dist-barra span { display: block; height: 100%; border-radius: 0 4px 4px 0; background: #2b8fd4; }
+.dist-valor { font-weight: 600; text-align: right; white-space: nowrap; }
+.conteos { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 10px 0; padding: 0; list-style: none; font-weight: 600; }
+.ciclo { display: grid; gap: 4px; }
+.seleccion li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+.seleccion .casilla span { display: grid; }
+.suma { font-size: 0.87rem; font-weight: 600; color: var(--rojo); }
+.suma.ok { color: #17613a; }
+@media (max-width: 1100px) {
+  .evaluacion-cuerpo { grid-template-columns: minmax(0, 1fr); }
+  .resumen-evaluacion { position: static; }
+}
+@media (max-width: 720px) {
+  .niveles { grid-template-columns: repeat(5, minmax(56px, 1fr)); overflow-x: auto; }
+  .nivel small { display: none; }
+  .detalle.compacto > div { grid-template-columns: minmax(0, 1fr); }
+  .distribucion li { grid-template-columns: 100px minmax(0, 1fr) 64px; }
+  .rejilla-objetivos { grid-template-columns: minmax(0, 1fr); }
+  .seleccion li { grid-template-columns: minmax(0, 1fr); }
+}
+.promedio-depto { font-size: 1.3rem; font-weight: 700; }
+.promedio-depto small { display: inline; font-size: 0.8rem; font-weight: 500; }

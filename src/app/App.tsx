@@ -1,4 +1,5 @@
 import { CircleCheck } from 'lucide-react'
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { Cargando } from '@/componentes/Basicos'
 import { ProveedorSesion } from '@/contexto/ProveedorSesion'
@@ -11,16 +12,38 @@ import { Documentos } from '@/modulos/documentos/Documentos'
 import { Empleados } from '@/modulos/empleados/Empleados'
 import { MiEquipo } from '@/modulos/equipo/MiEquipo'
 import { Incidencias } from '@/modulos/incidencias/Incidencias'
-import { InduccionEquipo } from '@/modulos/induccion/InduccionEquipo'
-import { InduccionRRHH, ReconocimientosRRHH, ValidacionInduccion } from '@/modulos/induccion/InduccionRRHH'
-import { PlantillasInduccion } from '@/modulos/induccion/Plantillas'
-import { DetalleRuta, MiInduccion } from '@/modulos/induccion/Ruta'
 import { DashboardRRHH, InicioPersonal } from '@/modulos/inicio/Inicio'
 import { FichaSolicitud } from '@/modulos/solicitudes/Ficha'
 import { Solicitudes } from '@/modulos/solicitudes/Solicitudes'
 import { NoEncontrada, Proteger } from '@/portales/comunes'
 import { ConsolaRRHH } from '@/portales/ConsolaRRHH'
 import { PortalPersonal } from '@/portales/PortalPersonal'
+
+// Desempeño e inducción se descargan solo cuando alguien abre esas secciones.
+const desempenoRRHH = () => import('@/modulos/desempeno/DesempenoRRHH')
+const desempenoEquipo = () => import('@/modulos/desempeno/Equipo')
+const miDesempeno = () => import('@/modulos/desempeno/MiDesempeno')
+const induccionRRHH = () => import('@/modulos/induccion/InduccionRRHH')
+const ruta = () => import('@/modulos/induccion/Ruta')
+const ResultadosRRHH = lazy(() => desempenoRRHH().then((m) => ({ default: m.ResultadosRRHH })))
+const ValidacionDesempeno = lazy(() => desempenoRRHH().then((m) => ({ default: m.ValidacionDesempeno })))
+const CiclosRRHH = lazy(() => desempenoRRHH().then((m) => ({ default: m.CiclosRRHH })))
+const ObjetivosRRHH = lazy(() => desempenoRRHH().then((m) => ({ default: m.ObjetivosRRHH })))
+const EvaluacionRRHH = lazy(() => desempenoRRHH().then((m) => ({ default: m.EvaluacionRRHH })))
+const MatricesRRHH = lazy(() => import('@/modulos/desempeno/Matrices').then((m) => ({ default: m.MatricesRRHH })))
+const EvaluacionesEquipo = lazy(() => desempenoEquipo().then((m) => ({ default: m.EvaluacionesEquipo })))
+const EvaluacionEquipo = lazy(() => desempenoEquipo().then((m) => ({ default: m.EvaluacionEquipo })))
+const ObjetivosEquipo = lazy(() => desempenoEquipo().then((m) => ({ default: m.ObjetivosEquipo })))
+const MiDesempeno = lazy(() => miDesempeno().then((m) => ({ default: m.MiDesempeno })))
+const MiEvaluacion = lazy(() => miDesempeno().then((m) => ({ default: m.MiEvaluacion })))
+const MisObjetivos = lazy(() => miDesempeno().then((m) => ({ default: m.MisObjetivos })))
+const InduccionRRHH = lazy(() => induccionRRHH().then((m) => ({ default: m.InduccionRRHH })))
+const ValidacionInduccion = lazy(() => induccionRRHH().then((m) => ({ default: m.ValidacionInduccion })))
+const ReconocimientosRRHH = lazy(() => induccionRRHH().then((m) => ({ default: m.ReconocimientosRRHH })))
+const PlantillasInduccion = lazy(() => import('@/modulos/induccion/Plantillas').then((m) => ({ default: m.PlantillasInduccion })))
+const InduccionEquipo = lazy(() => import('@/modulos/induccion/InduccionEquipo').then((m) => ({ default: m.InduccionEquipo })))
+const MiInduccion = lazy(() => ruta().then((m) => ({ default: m.MiInduccion })))
+const DetalleRuta = lazy(() => ruta().then((m) => ({ default: m.DetalleRuta })))
 
 function Entrada() {
   const { usuario, cargando } = useSesion()
@@ -41,6 +64,7 @@ export function App() {
   return (
     <ProveedorSesion>
       <BrowserRouter>
+        <Suspense fallback={<Cargando />}>
         <Routes>
           <Route path="/" element={<Entrada />} />
 
@@ -54,11 +78,17 @@ export function App() {
               <Route path="/portal/documentos" element={<Documentos modo="personal" />} />
               <Route path="/portal/induccion" element={<MiInduccion />} />
               <Route path="/portal/historial" element={<Incidencias modo="personal" />} />
+              <Route path="/portal/desempeno" element={<MiDesempeno />} />
+              <Route path="/portal/desempeno/:id" element={<MiEvaluacion />} />
+              <Route path="/portal/objetivos" element={<MisObjetivos />} />
               <Route element={<Proteger roles={['supervisor', 'admin']} />}>
                 <Route path="/equipo" element={<MiEquipo />} />
                 <Route path="/equipo/calendario" element={<CalendarioEquipo />} />
                 <Route path="/equipo/induccion" element={<InduccionEquipo />} />
                 <Route path="/equipo/induccion/:id" element={<DetalleRuta vista="supervisor" />} />
+                <Route path="/equipo/evaluaciones" element={<EvaluacionesEquipo />} />
+                <Route path="/equipo/evaluaciones/:id" element={<EvaluacionEquipo />} />
+                <Route path="/equipo/objetivos" element={<ObjetivosEquipo />} />
               </Route>
               <Route path="/portal/*" element={<NoEncontrada volver="/portal" />} />
             </Route>
@@ -79,6 +109,12 @@ export function App() {
               <Route path="/rrhh/induccion/reconocimientos" element={<ReconocimientosRRHH />} />
               <Route path="/rrhh/induccion/:id" element={<DetalleRuta vista="gestion" />} />
               <Route path="/rrhh/incidencias" element={<Incidencias modo="gestion" />} />
+              <Route path="/rrhh/desempeno" element={<ResultadosRRHH />} />
+              <Route path="/rrhh/desempeno/validacion" element={<ValidacionDesempeno />} />
+              <Route path="/rrhh/desempeno/ciclos" element={<CiclosRRHH />} />
+              <Route path="/rrhh/desempeno/matrices" element={<MatricesRRHH />} />
+              <Route path="/rrhh/desempeno/objetivos" element={<ObjetivosRRHH />} />
+              <Route path="/rrhh/desempeno/evaluaciones/:id" element={<EvaluacionRRHH />} />
               <Route path="/rrhh/*" element={<NoEncontrada volver="/rrhh" />} />
             </Route>
           </Route>
@@ -86,6 +122,7 @@ export function App() {
           {/* Direcciones antiguas y desconocidas: cada quien vuelve a su portal. */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </BrowserRouter>
       <Aviso />
     </ProveedorSesion>

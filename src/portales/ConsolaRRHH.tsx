@@ -1,7 +1,7 @@
-import { CalendarDays, CalendarRange, ClipboardCheck, FileCheck2, FileClock, LayoutDashboard, Menu, Orbit, Settings, UserRound, Users, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { CalendarDays, CalendarRange, ClipboardCheck, FileCheck2, FileClock, Gauge, LayoutDashboard, Menu, Orbit, Settings, UserRound, Users, X } from 'lucide-react'
+import { Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
-import { Persona } from '@/componentes/Basicos'
+import { Cargando, Persona } from '@/componentes/Basicos'
 import { useUsuario } from '@/contexto/sesion'
 import { BarraDemo } from './comunes'
 import { useTitulo } from './useTitulo'
@@ -13,6 +13,7 @@ const ENLACES = [
   { ruta: '/rrhh/calendario', texto: 'Calendario', icono: CalendarRange },
   { ruta: '/rrhh/documentos', texto: 'Documentos', icono: FileCheck2 },
   { ruta: '/rrhh/induccion', texto: 'Inducción', icono: ClipboardCheck },
+  { ruta: '/rrhh/desempeno', texto: 'Desempeño', icono: Gauge },
   { ruta: '/rrhh/incidencias', texto: 'Incidencias', icono: FileClock },
   { ruta: '/rrhh/configuracion', texto: 'Configuración', icono: Settings },
 ]
@@ -59,7 +60,7 @@ export function ConsolaRRHH() {
           <button type="button" className="icono" aria-label="Abrir menú" aria-controls="menu" aria-expanded={abierto} onClick={() => setAbierto(true)}><Menu size={22} /></button>
           <strong>{actual}</strong>
         </div>
-        <main id="contenido" tabIndex={-1}><Outlet /></main>
+        <main id="contenido" tabIndex={-1}><Suspense fallback={<Cargando />}><Outlet /></Suspense></main>
       </div>
     </div>
   )

@@ -1,4 +1,4 @@
-import { CalendarCheck, ClipboardCheck, Clock3, FileCheck2, FileClock, FileWarning, ShieldAlert, Users, UsersRound } from 'lucide-react'
+import { CalendarCheck, ClipboardCheck, Gauge, Clock3, FileCheck2, FileClock, FileWarning, ShieldAlert, Users, UsersRound } from 'lucide-react'
 import { Link } from 'react-router'
 import { Encabezado, Etiqueta, Indicador, Persona, Progreso, Vacio } from '@/componentes/Basicos'
 import { useSesion, useUsuario } from '@/contexto/sesion'
@@ -86,7 +86,7 @@ export function InicioPersonal() {
 }
 
 export function DashboardRRHH() {
-  const { empleados, solicitudes, inducciones, soportes, ausencias, plantilla, configuracion } = useSesion()
+  const { empleados, solicitudes, inducciones, soportes, ausencias, plantilla, configuracion, evaluaciones } = useSesion()
   const usuario = useUsuario()
   const activos = empleados.filter((e) => e.activo)
   const docs = resumenDocumental(solicitudes, soportes, configuracion, hoy())
@@ -103,6 +103,7 @@ export function DashboardRRHH() {
         <Indicador titulo="Solicitudes pendientes" valor={solicitudes.filter((s) => s.estado === 'Pendiente').length} detalle="por revisar" icono={Clock3} />
         <Indicador titulo="Inducción" valor={`${induccion.cumplimiento} %`} detalle={`de entregas a tiempo · ${induccion.enCurso} rutas en curso, ${induccion.porValidar} por validar`} icono={ClipboardCheck} />
         <Indicador titulo="Cumplimiento documental" valor={`${docs.cumplimiento} %`} detalle={`${docs.porRevisar} por revisar, ${docs.vencidos} vencidos`} icono={FileCheck2} />
+        <Indicador titulo="Evaluaciones por validar" valor={evaluaciones.filter((e) => e.estado === 'Enviada').length} detalle={`${evaluaciones.filter((e) => e.estado === 'Validada' || e.estado === 'Cerrada').length} validadas en total`} icono={Gauge} />
         <Indicador titulo="Alertas de cobertura" valor={criticas.length} detalle={`días críticos en 14 días (${alertas.length - criticas.length} en atención)`} icono={ShieldAlert} />
       </section>
       <div className="dos-columnas">

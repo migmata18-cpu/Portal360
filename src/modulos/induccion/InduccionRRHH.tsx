@@ -14,7 +14,7 @@ import { desdeHoy, formatear, formatearHora, hoy } from '@/utilidades/fechas'
 import { normalizar } from '@/utilidades/texto'
 import { Revisar } from './Etapas'
 import { BotonMovimiento, Carrera } from './Pista'
-import { RECONOCIMIENTOS } from './reconocimientos'
+import { reconocimientosCon } from './reconocimientos'
 
 export function SubnavInduccion() {
   const { inducciones } = useSesion()
@@ -221,7 +221,8 @@ function Anular({ reconocimiento, cerrar }: { reconocimiento: Reconocimiento; ce
 }
 
 export function ReconocimientosRRHH() {
-  const { empleados, reconocimientos } = useSesion()
+  const { empleados, reconocimientos, configuracion } = useSesion()
+  const RECONOCIMIENTOS = reconocimientosCon(configuracion.induccion.maxCorrecciones)
   const [tipo, setTipo] = useState('')
   const [anular, setAnular] = useState<Reconocimiento | null>(null)
   const lista = reconocimientos.filter((x) => !tipo || x.tipo === tipo).sort((a, b) => b.fecha.localeCompare(a.fecha))

@@ -11,7 +11,7 @@ import { DURACION, nombreCohorte, resumenRuta } from '@/dominio/induccion'
 import type { Atribuible, Empleado, Reconocimiento, RutaInduccion } from '@/tipos'
 import { formatear, formatearHora, hoy } from '@/utilidades/fechas'
 import { Etapas, type Vista } from './Etapas'
-import { RECONOCIMIENTOS } from './reconocimientos'
+import { reconocimientosCon } from './reconocimientos'
 import { useNombreActor } from './useNombreActor'
 import { BotonMovimiento, Pista } from './Pista'
 
@@ -61,10 +61,11 @@ export function Extensiones({ ruta, empleado }: { ruta: RutaInduccion; empleado:
 
 /** Logros obtenidos y los que aún faltan, con su criterio. */
 export function Logros({ reconocimientos }: { reconocimientos: Reconocimiento[] }) {
+  const { configuracion } = useSesion()
   return (
     <section className="tarjeta">
       <h2 className="subtitulo">Reconocimientos</h2>
-      <ul className="logros">{RECONOCIMIENTOS.map(({ tipo, icono: Icono, criterio }) => {
+      <ul className="logros">{reconocimientosCon(configuracion.induccion.maxCorrecciones).map(({ tipo, icono: Icono, criterio }) => {
         const r = reconocimientos.find((x) => x.tipo === tipo && !x.anulado)
         return (
           <li key={tipo} className={r ? 'obtenido' : ''}>

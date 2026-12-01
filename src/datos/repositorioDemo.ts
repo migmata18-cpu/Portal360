@@ -6,9 +6,12 @@ import { fechaLimite, puedeCargar, transicion, validarArchivo, versiones } from 
 import {
   crearRuta, diasSolapados, faltaConformidad, reconocimientosNuevos, rutaCompleta, transicionTarea, validarPlantilla,
 } from '@/dominio/induccion'
+import {
+  calcular, copiaDe, definitiva, matrizSugerida, transicionEvaluacion, validarCiclo, validarEnvio, validarMatriz, validarObjetivo, validarValores,
+} from '@/dominio/desempeno'
 import { datosVisibles, esGestor, validarSupervisor } from '@/dominio/permisos'
 import { validarPlan, validarSolicitud } from '@/dominio/solicitudes'
-import type { Datos, Empleado, Evento, RutaInduccion, Solicitud } from '@/tipos'
+import type { Borrador, Datos, Empleado, Evaluacion, Evento, RutaInduccion, Solicitud } from '@/tipos'
 import { ahora, desdeHoy, hoy } from '@/utilidades/fechas'
 import { ErrorPortal, type Repositorio } from './repositorio'
 
@@ -53,11 +56,41 @@ export function crearRepositorioDemo(inicial: Datos = crearDatosDemo()): Reposit
   }
   // Cada reconocimiento se registra una sola vez, aunque luego se anule.
   const otorgarReconocimientos = () => {
-    for (const n of reconocimientosNuevos(datos.inducciones, datos.reconocimientos)) {
+    for (const n of reconocimientosNuevos(datos.inducciones, datos.reconocimientos, datos.configuracion.induccion.maxCorrecciones)) {
       datos.reconocimientos = [...datos.reconocimientos, { ...n, id: crypto.randomUUID(), fecha: ahora(), bono: 'Pendiente de la fase 2F' }]
       anotar(datos.inducciones.find((r) => r.id === n.rutaId)!, 'sistema', 'Reconocimiento otorgado', n.tipo)
     }
   }
+  const evaluacion = (id: string) => {
+    const e = datos.evaluaciones.find((x) => x.id === id)
+    if (!e) throw new ErrorPortal('La evaluación no existe.')
+    return e
+  }
+  const cicloAbierto = (e: Evaluacion) => {
+    if (datos.ciclos.find((c) => c.id === e.cicloId)?.estado !== 'Abierto') throw new ErrorPortal('El ciclo está cerrado: la evaluación ya no admite cambios.')
+  }
+  const anotarEv = (e: Evaluacion, actorId: string, accion: string, detalle?: string) => {
+    e.historial = [...e.historial, { fecha: ahora(), actorId, accion, ...(detalle ? { detalle } : {}) }]
+  }
+  /** Solo evalúa el supervisor asignado, y solo mientras siga siendo el supervisor directo. */
+  const comoEvaluador = (usuarioId: string, e: Evaluacion) => {
+    const yo = actor(usuarioId)
+    if (e.empleadoId === yo.id) throw new ErrorPortal('Nadie puede evaluarse a sí mismo.')
+    const empleado = datos.empleados.find((x) => x.id === e.empleadoId)
+    if (e.evaluadorId !== yo.id || empleado?.supervisorId !== yo.id) throw new ErrorPortal('Solo el supervisor directo asignado puede evaluar a esta persona.')
+    cicloAbierto(e)
+    return yo
+  }
+  const aplicarBorrador = (e: Evaluacion, b: Borrador) => {
+    const error = validarValores(e.matriz, b.calificaciones)
+    if (error) throw new ErrorPortal(error)
+    if ([b.fortalezas, b.mejoras, b.observaciones].some((t) => t.length > 1000)) throw new ErrorPortal('Cada texto admite hasta 1000 caracteres.')
+    e.calificaciones = structuredClone(b.calificaciones).map((c) => ({ ...c, comentario: c.comentario.trim(), ...(c.archivo ? { archivo: validarAdjunto(c.archivo) } : {}) }))
+    Object.assign(e, { fortalezas: b.fortalezas.trim(), mejoras: b.mejoras.trim(), observaciones: b.observaciones.trim() })
+  }
+  const puedeGestionarObjetivo = (yo: Empleado, empleadoId: string | null) =>
+    esGestor(yo) || (!!empleadoId && datos.empleados.find((e) => e.id === empleadoId)?.supervisorId === yo.id)
+
   const validarAdjunto = (archivo: { nombre: string; tamano: number; tipo: string } | null) => {
     const error = archivo && validarArchivo(archivo)
     if (error) throw new ErrorPortal(error)
@@ -169,6 +202,211 @@ export function crearRepositorioDemo(inicial: Datos = crearDatosDemo()): Reposit
       const errores = validarConfiguracion(configuracion)
       if (errores.length) throw new ErrorPortal(errores[0])
       datos.configuracion = structuredClone({ ...configuracion, feriados: [...configuracion.feriados].sort((a, b) => a.fecha.localeCompare(b.fecha)) })
+    },
+
+    async guardarMatriz(usuarioId, matriz) {
+      gestor(usuarioId)
+      const actual = datos.matrices.find((x) => x.id === matriz.id)
+      if (actual?.estado === 'Archivada') throw new ErrorPortal('Una matriz archivada no se edita: duplícala para reutilizarla.')
+      const errores = validarMatriz(matriz)
+      if (errores.length) throw new ErrorPortal(errores[0])
+      if (matriz.alcance === 'Empleado') empleadoActivo(matriz.empleadoId ?? '')
+      const limpia = structuredClone({
+        ...matriz, nombre: matriz.nombre.trim(), descripcion: matriz.descripcion.trim(), actualizada: hoy(),
+        departamento: matriz.alcance === 'Departamento' || matriz.alcance === 'Cargo' ? matriz.departamento : null,
+        cargo: matriz.alcance === 'Cargo' ? matriz.cargo?.trim() ?? null : null,
+        empleadoId: matriz.alcance === 'Empleado' ? matriz.empleadoId : null,
+        indicadores: matriz.indicadores.map((i) => ({ ...i, nombre: i.nombre.trim(), meta: i.tipo === 'Cuantitativo' ? i.meta : null })),
+      })
+      // Las evaluaciones guardan su propia copia: cambiar la matriz no altera el historial.
+      datos.matrices = actual
+        ? datos.matrices.map((x) => (x.id === matriz.id ? { ...limpia, version: actual.version + 1 } : x))
+        : [...datos.matrices, { ...limpia, id: crypto.randomUUID(), version: 1 }]
+    },
+
+    async cambiarEstadoMatriz(usuarioId, id, estado) {
+      gestor(usuarioId)
+      const m = datos.matrices.find((x) => x.id === id)
+      if (!m) throw new ErrorPortal('La matriz no existe.')
+      if (estado === 'Activa') {
+        const errores = validarMatriz(m, true)
+        if (errores.length) throw new ErrorPortal(`No se puede activar: ${errores[0]}`)
+      }
+      datos.matrices = datos.matrices.map((x) => (x.id === id ? { ...x, estado, actualizada: hoy() } : x))
+    },
+
+    async guardarObjetivo(usuarioId, objetivo) {
+      const yo = actor(usuarioId)
+      const actual = datos.objetivos.find((o) => o.id === objetivo.id)
+      if (!esGestor(yo) && (objetivo.alcance !== 'Empleado' || !puedeGestionarObjetivo(yo, objetivo.empleadoId) || (actual && !puedeGestionarObjetivo(yo, actual.empleadoId))))
+        throw new ErrorPortal('Solo RR. HH. o el supervisor directo pueden definir este objetivo.')
+      if (objetivo.empleadoId === yo.id) throw new ErrorPortal('No puedes definir tus propios objetivos.')
+      const errores = validarObjetivo({ ...objetivo, alcanzado: actual?.alcanzado ?? 0 })
+      if (errores.length) throw new ErrorPortal(errores[0])
+      if (objetivo.alcance === 'Empleado') empleadoActivo(objetivo.empleadoId ?? '')
+      const limpio = {
+        ...objetivo, titulo: objetivo.titulo.trim(), descripcion: objetivo.descripcion.trim(), unidad: objetivo.unidad.trim(),
+        empleadoId: objetivo.alcance === 'Empleado' ? objetivo.empleadoId : null,
+        cargo: objetivo.alcance === 'Cargo' ? objetivo.cargo?.trim() ?? null : null,
+        departamento: objetivo.alcance === 'Departamento' ? objetivo.departamento : null,
+      }
+      // El valor alcanzado solo cambia con un avance registrado: así queda constancia de quién y cuándo.
+      datos.objetivos = actual
+        ? datos.objetivos.map((o) => (o.id === actual.id ? { ...limpio, alcanzado: actual.alcanzado, avances: actual.avances, evidencias: actual.evidencias, creadoPor: actual.creadoPor } : o))
+        : [...datos.objetivos, { ...limpio, id: crypto.randomUUID(), alcanzado: 0, avances: [], evidencias: [], creadoPor: yo.id }]
+    },
+
+    async registrarAvance(usuarioId, objetivoId, valor, observacion) {
+      const yo = actor(usuarioId)
+      const o = datos.objetivos.find((x) => x.id === objetivoId)
+      if (!o) throw new ErrorPortal('El objetivo no existe.')
+      if (o.empleadoId === yo.id || !puedeGestionarObjetivo(yo, o.alcance === 'Empleado' ? o.empleadoId : null))
+        throw new ErrorPortal('Solo el supervisor directo o RR. HH. registran avances.')
+      if (!Number.isFinite(valor) || valor < 0 || valor > 1e9) throw new ErrorPortal('El valor alcanzado debe ser un número positivo.')
+      if (observacion.trim().length < 5) throw new ErrorPortal('Explica el avance con al menos 5 caracteres.')
+      datos.objetivos = datos.objetivos.map((x) => (x.id === objetivoId
+        ? { ...x, alcanzado: valor, avances: [...x.avances, { fecha: ahora(), actorId: yo.id, valor, observacion: observacion.trim() }] }
+        : x))
+    },
+
+    async presentarEvidencia(usuarioId, objetivoId, archivo, nota) {
+      const yo = actor(usuarioId)
+      const o = datos.objetivos.find((x) => x.id === objetivoId)
+      if (!o || o.alcance !== 'Empleado' || o.empleadoId !== yo.id) throw new ErrorPortal('Solo puedes presentar evidencias de tus objetivos individuales.')
+      const adjunto = validarAdjunto(archivo)
+      if (nota.length > 300) throw new ErrorPortal('La nota admite hasta 300 caracteres.')
+      datos.objetivos = datos.objetivos.map((x) => (x.id === objetivoId ? { ...x, evidencias: [...x.evidencias, { fecha: ahora(), actorId: yo.id, archivo: adjunto!, nota: nota.trim() }] } : x))
+    },
+
+    async guardarCiclo(usuarioId, ciclo) {
+      gestor(usuarioId)
+      const errores = validarCiclo(ciclo)
+      if (errores.length) throw new ErrorPortal(errores[0])
+      const solapado = datos.ciclos.find((c) => c.estado === 'Abierto' && c.periodicidad === ciclo.periodicidad && c.inicio <= ciclo.cierre && ciclo.inicio <= c.cierre)
+      if (solapado) throw new ErrorPortal(`Se solapa con el ciclo abierto «${solapado.nombre}».`)
+      datos.ciclos = [...datos.ciclos, { ...ciclo, nombre: ciclo.nombre.trim(), id: crypto.randomUUID(), estado: 'Abierto', evaluador: 'Supervisor directo', validador: 'Recursos Humanos' }]
+    },
+
+    async cerrarCiclo(usuarioId, id) {
+      const yo = gestor(usuarioId)
+      const ciclo = datos.ciclos.find((c) => c.id === id)
+      if (!ciclo || ciclo.estado !== 'Abierto') throw new ErrorPortal('El ciclo no existe o ya está cerrado.')
+      const abiertas = datos.evaluaciones.filter((e) => e.cicloId === id && !definitiva(e))
+      if (abiertas.length) throw new ErrorPortal(`Quedan ${abiertas.length === 1 ? '1 evaluación' : `${abiertas.length} evaluaciones`} sin validar.`)
+      for (const e of datos.evaluaciones.filter((x) => x.cicloId === id && x.estado === 'Validada')) {
+        Object.assign(e, { estado: 'Cerrada', cerradaPor: yo.id, cerradaEn: ahora() })
+        anotarEv(e, yo.id, 'Evaluación cerrada y congelada', 'Cierre del ciclo')
+      }
+      datos.ciclos = datos.ciclos.map((c) => (c.id === id ? { ...c, estado: 'Cerrado' } : c))
+    },
+
+    async asignarEvaluaciones(usuarioId, cicloId, empleadoIds, matrizId) {
+      const yo = gestor(usuarioId)
+      const ciclo = datos.ciclos.find((c) => c.id === cicloId)
+      if (!ciclo || ciclo.estado !== 'Abierto') throw new ErrorPortal('Selecciona un ciclo abierto.')
+      if (!empleadoIds.length) throw new ErrorPortal('Selecciona al menos una persona.')
+      const elegida = matrizId ? datos.matrices.find((x) => x.id === matrizId) : undefined
+      if (matrizId && elegida?.estado !== 'Activa') throw new ErrorPortal('Solo se asignan matrices activas.')
+      // Se valida todo antes de crear nada: la asignación es completa o no se hace.
+      const nuevas = [...new Set(empleadoIds)].map((id) => {
+        const e = empleadoActivo(id)
+        if (e.id === yo.id) throw new ErrorPortal('No puedes asignarte una evaluación a ti misma.')
+        const supervisor = datos.empleados.find((x) => x.id === e.supervisorId)
+        if (!supervisor?.activo) throw new ErrorPortal(`${e.nombre} no tiene un supervisor directo activo.`)
+        if (datos.evaluaciones.some((x) => x.cicloId === cicloId && x.empleadoId === id)) throw new ErrorPortal(`${e.nombre} ya tiene una evaluación en este ciclo.`)
+        const m = elegida ?? matrizSugerida(e, datos.matrices)
+        if (!m) throw new ErrorPortal(`No hay una matriz activa para ${e.nombre}.`)
+        const ev: Evaluacion = {
+          id: crypto.randomUUID(), cicloId, empleadoId: e.id, evaluadorId: supervisor.id, matriz: copiaDe(m), estado: 'Pendiente',
+          calificaciones: [], fortalezas: '', mejoras: '', observaciones: '', resultado: null, envios: [], observacionesTrabajador: [], historial: [],
+        }
+        anotarEv(ev, yo.id, 'Evaluación asignada', `${m.nombre} (versión ${m.version})`)
+        return ev
+      })
+      datos.evaluaciones = [...datos.evaluaciones, ...nuevas]
+    },
+
+    async reasignarEvaluador(usuarioId, id) {
+      const yo = gestor(usuarioId)
+      const e = evaluacion(id)
+      if (definitiva(e)) throw new ErrorPortal('La evaluación ya fue validada.')
+      cicloAbierto(e)
+      const supervisorId = datos.empleados.find((x) => x.id === e.empleadoId)?.supervisorId
+      if (!supervisorId || supervisorId === e.evaluadorId) throw new ErrorPortal('El evaluador ya es el supervisor directo actual.')
+      if (e.estado === 'Enviada') throw new ErrorPortal('Devuelve primero la evaluación enviada.')
+      anotarEv(e, yo.id, 'Evaluador reasignado', `Nuevo evaluador: ${datos.empleados.find((x) => x.id === supervisorId)?.nombre}`)
+      e.evaluadorId = supervisorId
+    },
+
+    async guardarEvaluacion(usuarioId, id, borrador) {
+      const e = evaluacion(id)
+      const yo = comoEvaluador(usuarioId, e)
+      const siguiente = transicionEvaluacion(e.estado, 'guardar')
+      if (!siguiente) throw new ErrorPortal('La evaluación ya fue enviada.')
+      aplicarBorrador(e, borrador)
+      e.estado = siguiente
+      anotarEv(e, yo.id, 'Borrador guardado')
+    },
+
+    async enviarEvaluacion(usuarioId, id, borrador) {
+      const e = evaluacion(id)
+      const yo = comoEvaluador(usuarioId, e)
+      const siguiente = transicionEvaluacion(e.estado, 'enviar')
+      if (!siguiente) throw new ErrorPortal('La evaluación ya fue enviada.')
+      const errores = validarEnvio(e.matriz, borrador, datos.configuracion.desempeno.categorias)
+      if (errores.length) throw new ErrorPortal(errores[0])
+      aplicarBorrador(e, borrador)
+      // El resultado lo calcula siempre el sistema a partir de la copia de la matriz; nadie puede enviarlo hecho.
+      const { resultado } = calcular(e.matriz, e.calificaciones, datos.configuracion.desempeno.categorias)
+      e.resultado = resultado
+      e.envios = [...e.envios, { fecha: ahora(), actorId: yo.id, calificaciones: structuredClone(e.calificaciones), resultado: resultado! }]
+      e.estado = siguiente
+      anotarEv(e, yo.id, e.envios.length > 1 ? 'Evaluación reenviada a RR. HH.' : 'Evaluación enviada a RR. HH.', `${resultado!.puntuacion.toLocaleString('es-VE')} puntos`)
+    },
+
+    async revisarEvaluacion(usuarioId, id, aprobar, observacion) {
+      const yo = gestor(usuarioId)
+      const e = evaluacion(id)
+      if (e.empleadoId === yo.id) throw new ErrorPortal('No puedes validar tu propia evaluación.')
+      cicloAbierto(e)
+      const siguiente = transicionEvaluacion(e.estado, aprobar ? 'validar' : 'devolver')
+      if (!siguiente) throw new ErrorPortal('La evaluación no está pendiente de validación.')
+      if (!aprobar && observacion.trim().length < 10) throw new ErrorPortal('Explica qué debe revisar el evaluador (al menos 10 caracteres).')
+      e.estado = siguiente
+      if (aprobar) Object.assign(e, { validadaPor: yo.id, validadaEn: ahora() })
+      const nota = aprobar && e.evaluadorId === yo.id ? 'La misma persona evaluó y validó.' : ''
+      anotarEv(e, yo.id, aprobar ? 'Evaluación validada' : 'Evaluación devuelta', [observacion.trim(), nota].filter(Boolean).join(' ') || undefined)
+    },
+
+    async cerrarEvaluacion(usuarioId, id) {
+      const yo = gestor(usuarioId)
+      const e = evaluacion(id)
+      if (e.empleadoId === yo.id) throw new ErrorPortal('No puedes cerrar tu propia evaluación.')
+      const siguiente = transicionEvaluacion(e.estado, 'cerrar')
+      if (!siguiente) throw new ErrorPortal('Solo se cierran evaluaciones validadas.')
+      Object.assign(e, { estado: siguiente, cerradaPor: yo.id, cerradaEn: ahora() })
+      anotarEv(e, yo.id, 'Evaluación cerrada y congelada')
+    },
+
+    async observarEvaluacion(usuarioId, id, texto) {
+      const yo = actor(usuarioId)
+      const e = evaluacion(id)
+      if (e.empleadoId !== yo.id) throw new ErrorPortal('Solo la persona evaluada puede presentar observaciones.')
+      if (!definitiva(e)) throw new ErrorPortal('Podrás presentar observaciones cuando RR. HH. valide tu evaluación.')
+      if (texto.trim().length < 10 || texto.length > 1000) throw new ErrorPortal('Escribe tu observación (entre 10 y 1000 caracteres).')
+      e.observacionesTrabajador = [...e.observacionesTrabajador, { fecha: ahora(), texto: texto.trim() }]
+      anotarEv(e, yo.id, 'Observación de la persona evaluada')
+    },
+
+    async responderObservacion(usuarioId, id, indice, texto) {
+      const yo = gestor(usuarioId)
+      const e = evaluacion(id)
+      if (e.empleadoId === yo.id) throw new ErrorPortal('No puedes responder observaciones de tu propia evaluación.')
+      const obs = e.observacionesTrabajador[indice]
+      if (!obs || obs.respuesta) throw new ErrorPortal('La observación no existe o ya fue respondida.')
+      if (texto.trim().length < 5) throw new ErrorPortal('Escribe una respuesta de al menos 5 caracteres.')
+      e.observacionesTrabajador = e.observacionesTrabajador.map((o, i) => (i === indice ? { ...o, respuesta: { fecha: ahora(), actorId: yo.id, texto: texto.trim() } } : o))
+      anotarEv(e, yo.id, 'Respuesta de RR. HH. a la observación')
     },
 
     async guardarAvatar(usuarioId, avatar) {

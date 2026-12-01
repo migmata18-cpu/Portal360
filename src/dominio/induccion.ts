@@ -6,8 +6,9 @@ import type {
 import { aFecha, aISO, sumarDias } from '@/utilidades/fechas'
 
 export const DURACION = 30
-/** Calidad de Onboarding Estrella: como máximo una corrección en todo el recorrido. */
+/** Valor inicial de la calidad de Onboarding Estrella; RR. HH. lo cambia en Configuración. */
 export const MAX_CORRECCIONES = 1
+export const textoCorrecciones = (n: number) => (n === 0 ? 'ninguna corrección' : n === 1 ? '1 corrección' : `${n} correcciones`)
 
 /* ---------- Plantillas ---------- */
 
@@ -286,7 +287,7 @@ export const completoATiempo = (r: RutaInduccion) =>
   rutaCompleta(r) && r.etapas.every((e) => e.tareas.every((t) => entregaATiempo(r, e, t)))
 
 export const correccionesTotales = (r: RutaInduccion) => tareasDe(r).reduce((n, t) => n + t.correcciones, 0)
-export const cumpleCalidad = (r: RutaInduccion) => correccionesTotales(r) <= MAX_CORRECCIONES
+export const cumpleCalidad = (r: RutaInduccion, maxCorrecciones = MAX_CORRECCIONES) => correccionesTotales(r) <= maxCorrecciones
 
 /** Momento en que el trabajador terminó su parte: su última entrega. */
 const ultimaEntrega = (r: RutaInduccion) => tareasDe(r).reduce((m, t) => (t.entregadaEn && t.entregadaEn > m ? t.entregadaEn : m), '')
@@ -300,7 +301,7 @@ export type NuevoReconocimiento = Omit<Reconocimiento, 'id' | 'fecha' | 'bono'>
  * Campeón: el primero de la cohorte en terminar a tiempo, según su última entrega y no según cuándo validó RR. HH.
  * Si otra persona entregó todo antes y espera validación, el título queda en suspenso hasta que se resuelva.
  */
-export function reconocimientosNuevos(rutas: RutaInduccion[], existentes: Reconocimiento[]): NuevoReconocimiento[] {
+export function reconocimientosNuevos(rutas: RutaInduccion[], existentes: Reconocimiento[], maxCorrecciones = MAX_CORRECCIONES): NuevoReconocimiento[] {
   const nuevos: NuevoReconocimiento[] = []
   const tiene = (rutaId: string, tipo: TipoReconocimiento) =>
     existentes.some((x) => x.rutaId === rutaId && x.tipo === tipo) || nuevos.some((x) => x.rutaId === rutaId && x.tipo === tipo)
@@ -310,8 +311,8 @@ export function reconocimientosNuevos(rutas: RutaInduccion[], existentes: Recono
 
   for (const r of rutas.filter(rutaCompleta)) {
     dar(r, 'Inducción completada', `Completó la ${r.plantillaNombre.toLowerCase()}.`)
-    if (completoATiempo(r) && cumpleCalidad(r))
-      dar(r, 'Onboarding Estrella', `Completó todas las etapas a tiempo con ${correccionesTotales(r) === 0 ? 'ninguna corrección' : '1 corrección'}.`)
+    if (completoATiempo(r) && cumpleCalidad(r, maxCorrecciones))
+      dar(r, 'Onboarding Estrella', `Completó todas las etapas a tiempo con ${textoCorrecciones(correccionesTotales(r))} (máximo permitido: ${maxCorrecciones}).`)
   }
 
   for (const cohorte of new Set(rutas.map((r) => r.cohorte))) {

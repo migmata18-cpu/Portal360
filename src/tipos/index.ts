@@ -101,12 +101,27 @@ export interface Umbral {
   critica: number
 }
 
+export interface CategoriaDesempeno {
+  nombre: string
+  /** Puntuación mínima (0 a 100) para pertenecer a la categoría. */
+  minimo: number
+}
+
 export interface Configuracion {
   /** 0 = domingo … 6 = sábado. */
   diasLaborables: number[]
   feriados: Feriado[]
   permisos: ConfigPermiso[]
   umbrales: Record<Departamento, Umbral>
+  desempeno: {
+    categorias: CategoriaDesempeno[]
+    /** Requisito preliminar de puntuación para bonos (fase 2F). No es una aprobación. */
+    umbralBono: number
+  }
+  induccion: {
+    /** Correcciones máximas para obtener Onboarding Estrella. */
+    maxCorrecciones: number
+  }
 }
 
 /**
@@ -133,6 +148,11 @@ export interface Datos {
   /** Solo RR. HH. recibe las plantillas. */
   plantillas: PlantillaInduccion[]
   reconocimientos: Reconocimiento[]
+  /** Solo RR. HH. recibe las matrices; los demás ven la copia guardada en cada evaluación. */
+  matrices: Matriz[]
+  objetivos: Objetivo[]
+  ciclos: Ciclo[]
+  evaluaciones: Evaluacion[]
   incidencias: Incidencia[]
   soportes: Soporte[]
   ausencias: Ausencia[]
@@ -267,3 +287,164 @@ export type CambiosEmpleado = Pick<Empleado, 'nombre' | 'cargo' | 'departamento'
 export interface NuevaRuta { empleadoId: string; plantillaId: string; inicio: string }
 export type NuevaIncidencia = Omit<Incidencia, 'id'>
 export type AccionRevision = 'iniciar' | 'validar' | 'rechazar'
+
+/* ---------- Desempeño (fase 2E) ---------- */
+
+export type TipoIndicador = 'Cuantitativo' | 'Cualitativo'
+export type Sentido = 'Mayor es mejor' | 'Menor es mejor'
+export type Responsable = 'Supervisor directo' | 'Recursos Humanos'
+
+export interface Indicador {
+  id: string
+  nombre: string
+  descripcion: string
+  objetivo: string
+  tipo: TipoIndicador
+  unidad: string
+  /** Solo cuantitativos: valor objetivo y sentido de la medición. */
+  meta: number | null
+  sentido: Sentido
+  /** Ponderación en porcentaje. La matriz debe sumar 100. */
+  peso: number
+  criterio: string
+  evidencia: string
+  responsable: Responsable
+}
+
+export type AlcanceMatriz = 'General' | 'Departamento' | 'Cargo' | 'Empleado'
+export type EstadoMatriz = 'Borrador' | 'Activa' | 'Archivada'
+
+export interface Matriz {
+  id: string
+  nombre: string
+  descripcion: string
+  alcance: AlcanceMatriz
+  departamento: Departamento | null
+  cargo: string | null
+  empleadoId: string | null
+  estado: EstadoMatriz
+  version: number
+  actualizada: string
+  indicadores: Indicador[]
+}
+
+/** Copia congelada de la matriz dentro de cada evaluación. */
+export type CopiaMatriz = Pick<Matriz, 'id' | 'nombre' | 'version' | 'indicadores'>
+
+export type AlcanceObjetivo = 'Empleado' | 'Cargo' | 'Departamento'
+export type EstadoObjetivo = 'Pendiente' | 'En progreso' | 'Cumplido' | 'Vencido'
+
+export interface AvanceObjetivo {
+  fecha: string
+  actorId: string
+  valor: number
+  observacion: string
+}
+
+export interface EvidenciaObjetivo {
+  fecha: string
+  actorId: string
+  archivo: Archivo
+  nota: string
+}
+
+export interface Objetivo {
+  id: string
+  titulo: string
+  descripcion: string
+  alcance: AlcanceObjetivo
+  empleadoId: string | null
+  cargo: string | null
+  departamento: Departamento | null
+  unidad: string
+  meta: number
+  sentido: Sentido
+  alcanzado: number
+  limite: string
+  creadoPor: string
+  avances: AvanceObjetivo[]
+  evidencias: EvidenciaObjetivo[]
+}
+
+export type Periodicidad = 'Mensual' | 'Trimestral' | 'Semestral' | 'Anual'
+
+export interface Ciclo {
+  id: string
+  nombre: string
+  periodicidad: Periodicidad
+  inicio: string
+  cierre: string
+  estado: 'Abierto' | 'Cerrado'
+  /** Quién evalúa y quién valida en este ciclo. */
+  evaluador: 'Supervisor directo'
+  validador: 'Recursos Humanos'
+}
+
+export type EstadoEvaluacion = 'Pendiente' | 'En progreso' | 'Enviada' | 'Devuelta' | 'Validada' | 'Cerrada'
+
+export interface Calificacion {
+  indicadorId: string
+  /** Cualitativo: nivel de 1 a 5. */
+  nota: number | null
+  /** Cuantitativo: resultado alcanzado. */
+  alcanzado: number | null
+  comentario: string
+  archivo?: Archivo
+}
+
+export interface ResultadoIndicador {
+  indicadorId: string
+  /** Puntos de 0 a 100 del indicador. */
+  puntos: number
+  /** Aporte ponderado al total. */
+  aporte: number
+  regla: string
+}
+
+export interface Resultado {
+  puntuacion: number
+  categoria: string
+  detalle: ResultadoIndicador[]
+}
+
+export interface Envio {
+  fecha: string
+  actorId: string
+  calificaciones: Calificacion[]
+  resultado: Resultado
+}
+
+export interface ObservacionTrabajador {
+  fecha: string
+  texto: string
+  respuesta?: { fecha: string; actorId: string; texto: string }
+}
+
+export interface Evaluacion {
+  id: string
+  cicloId: string
+  empleadoId: string
+  evaluadorId: string
+  matriz: CopiaMatriz
+  estado: EstadoEvaluacion
+  calificaciones: Calificacion[]
+  fortalezas: string
+  mejoras: string
+  observaciones: string
+  /** Resultado del último envío. RR. HH. no puede modificarlo: solo validar o devolver. */
+  resultado: Resultado | null
+  envios: Envio[]
+  validadaPor?: string
+  validadaEn?: string
+  cerradaPor?: string
+  cerradaEn?: string
+  observacionesTrabajador: ObservacionTrabajador[]
+  historial: Evento[]
+}
+
+export interface Borrador {
+  calificaciones: Calificacion[]
+  fortalezas: string
+  mejoras: string
+  observaciones: string
+}

@@ -13,13 +13,15 @@ export function SubnavEquipo() {
       <NavLink to="/equipo" end>Personas</NavLink>
       <NavLink to="/equipo/calendario" end>Calendario del equipo</NavLink>
       <NavLink to="/equipo/induccion">Inducción del equipo</NavLink>
+      <NavLink to="/equipo/evaluaciones">Evaluaciones</NavLink>
+      <NavLink to="/equipo/objetivos" end>Objetivos</NavLink>
     </nav>
   )
 }
 
 /** Vista limitada del supervisor: fichas básicas, inducción y cobertura de su equipo. */
 export function MiEquipo() {
-  const { empleados, inducciones, ausencias, plantilla, configuracion } = useSesion()
+  const { empleados, inducciones, evaluaciones, ausencias, plantilla, configuracion } = useSesion()
   const usuario = useUsuario()
   const equipo = equipoDe(usuario.id, empleados)
   const deptos = [...new Set([usuario.departamento, ...equipo.map((e) => e.departamento)])]
@@ -72,7 +74,13 @@ export function MiEquipo() {
       </section>
       <section className="tarjeta proxima">
         <ClipboardList size={22} aria-hidden />
-        <div><h2>Evaluaciones de desempeño</h2><p className="suave">Los formularios de evaluación para supervisores se habilitarán en una próxima fase.</p></div>
+        <div>
+          <h2>Evaluaciones de desempeño</h2>
+          <p className="suave">{(() => {
+            const pendientes = evaluaciones.filter((e) => e.evaluadorId === usuario.id && e.empleadoId !== usuario.id && ['Pendiente', 'En progreso', 'Devuelta'].includes(e.estado)).length
+            return pendientes ? `Tienes ${pendientes === 1 ? '1 evaluación pendiente' : `${pendientes} evaluaciones pendientes`} de completar.` : 'No tienes evaluaciones pendientes.'
+          })()} <Link to="/equipo/evaluaciones">Ir a evaluaciones</Link></p>
+        </div>
       </section>
       <p className="suave pie-nota">Por privacidad, no ves motivos, tipos de permiso, documentos, salarios ni incidencias de tu equipo.</p>
     </>

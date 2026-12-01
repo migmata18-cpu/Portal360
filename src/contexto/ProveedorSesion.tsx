@@ -6,7 +6,7 @@ import type { Datos } from '@/tipos'
 import { Contexto, type ContextoSesion } from './sesion'
 
 const CLAVE = 'portal360-cuenta-demo'
-const VACIO: Datos = { empleados: [], solicitudes: [], inducciones: [], plantillas: [], reconocimientos: [], incidencias: [], soportes: [], ausencias: [], plantilla: {}, configuracion: crearConfiguracion() }
+const VACIO: Datos = { empleados: [], solicitudes: [], inducciones: [], plantillas: [], reconocimientos: [], matrices: [], objetivos: [], ciclos: [], evaluaciones: [], incidencias: [], soportes: [], ausencias: [], plantilla: {}, configuracion: crearConfiguracion() }
 const repositorioPredeterminado = crearRepositorioDemo()
 
 function leerCuenta(): string | null {
@@ -84,6 +84,21 @@ export function ProveedorSesion({ children, repositorio = repositorioPredetermin
     observarTarea: como(repositorio.observarTarea),
     extenderPlazo: como(repositorio.extenderPlazo),
     anularReconocimiento: como(repositorio.anularReconocimiento),
+    guardarMatriz: como(repositorio.guardarMatriz),
+    cambiarEstadoMatriz: como(repositorio.cambiarEstadoMatriz),
+    guardarObjetivo: como(repositorio.guardarObjetivo),
+    registrarAvance: como(repositorio.registrarAvance),
+    presentarEvidencia: como(repositorio.presentarEvidencia),
+    guardarCiclo: como(repositorio.guardarCiclo),
+    cerrarCiclo: como(repositorio.cerrarCiclo),
+    asignarEvaluaciones: como(repositorio.asignarEvaluaciones),
+    reasignarEvaluador: como(repositorio.reasignarEvaluador),
+    guardarEvaluacion: como(repositorio.guardarEvaluacion),
+    enviarEvaluacion: como(repositorio.enviarEvaluacion),
+    revisarEvaluacion: como(repositorio.revisarEvaluacion),
+    cerrarEvaluacion: como(repositorio.cerrarEvaluacion),
+    observarEvaluacion: como(repositorio.observarEvaluacion),
+    responderObservacion: como(repositorio.responderObservacion),
     registrarIncidencia: como(repositorio.registrarIncidencia),
   }
 

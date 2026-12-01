@@ -214,6 +214,15 @@ describe('reconocimientos', () => {
     expect(cumpleCalidad(completar(nueva(), { correcciones: 1 }))).toBe(true)
   })
 
+  it('el máximo de correcciones de Onboarding Estrella es configurable', () => {
+    const una = completar(nueva(), { correcciones: 1 })
+    expect(reconocimientosNuevos([una], [], 0).map((x) => x.tipo)).not.toContain('Onboarding Estrella')
+    expect(reconocimientosNuevos([una], [], 1).map((x) => x.tipo)).toContain('Onboarding Estrella')
+    const tres = completar(nueva(), { correcciones: 3 })
+    expect(cumpleCalidad(tres, 3)).toBe(true)
+    expect(reconocimientosNuevos([tres], [], 3).find((x) => x.tipo === 'Onboarding Estrella')?.detalle).toMatch(/3 correcciones \(máximo permitido: 3\)/)
+  })
+
   it('una ruta incompleta no recibe reconocimientos', () => {
     const r = completar(nueva())
     r.etapas[5].tareas[2].estado = 'Realizada'

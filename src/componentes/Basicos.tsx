@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Award, Ban, Medal, Star, Trophy, Lock, Send, UserCheck, CircleDot, Hourglass, CircleSlash, CircleAlert, CircleCheck, CircleDashed, CircleMinus, CircleX, Clock3, FileCheck2, FileClock, FileUp, HeartPulse, Inbox, Landmark, LoaderCircle, Building2, Palmtree, Search, ShieldCheck, Siren, TimerOff, TriangleAlert, UserRound, UsersRound } from 'lucide-react'
+import { Archive, BarChart3, FilePen, Lock as Candado, Undo2, Award, Ban, Medal, Star, Trophy, Lock, Send, UserCheck, CircleDot, Hourglass, CircleSlash, CircleAlert, CircleCheck, CircleDashed, CircleMinus, CircleX, Clock3, FileCheck2, FileClock, FileUp, HeartPulse, Inbox, Landmark, LoaderCircle, Building2, Palmtree, Search, ShieldCheck, Siren, TimerOff, TriangleAlert, UserRound, UsersRound } from 'lucide-react'
 import { useId, type ReactElement, type ReactNode, cloneElement } from 'react'
 import { iniciales } from '@/utilidades/texto'
 
@@ -48,6 +48,27 @@ const ESTILOS: Record<string, [string, LucideIcon]> = {
   Vigente: ['verde', CircleCheck],
   Anulado: ['gris', CircleSlash],
   General: ['gris', Building2],
+  'En progreso': ['azul', CircleDot],
+  Enviada: ['azul', Send],
+  Devuelta: ['rojo', Undo2],
+  Cerrada: ['marino', Candado],
+  Cumplido: ['verde', CircleCheck],
+  Vencido: ['rojo', TimerOff],
+  Abierto: ['verde', CircleDot],
+  Cerrado: ['gris', Candado],
+  Activa: ['verde', CircleCheck],
+  Borrador: ['gris', FilePen],
+  Archivada: ['gris', Archive],
+  Cuantitativo: ['azul', BarChart3],
+  Cualitativo: ['gris', Star],
+  Sobresaliente: ['marino', Trophy],
+  Destacado: ['verde', Star],
+  Satisfactorio: ['azul', CircleCheck],
+  'En desarrollo': ['ambar', TriangleAlert],
+  Insuficiente: ['rojo', CircleAlert],
+  'Cumple la puntuación mínima': ['verde', CircleCheck],
+  'No alcanza la puntuación mínima': ['ambar', CircleMinus],
+  'Sin evaluación validada': ['gris', CircleDashed],
 }
 
 export function Etiqueta({ valor }: { valor: string }) {

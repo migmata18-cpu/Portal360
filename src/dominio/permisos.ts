@@ -1,6 +1,7 @@
 // Reglas de acceso por rol. Reflejan las políticas RLS previstas para Supabase.
 import { categoriaDe } from '@/datos/catalogos'
-import type { Ausencia, Datos, Departamento, Empleado, Rol, RutaInduccion, Solicitud } from '@/tipos'
+import type { Ausencia, Datos, Departamento, Empleado, Evaluacion, Rol, RutaInduccion, Solicitud } from '@/tipos'
+import { aplicaA, definitiva } from './desempeno'
 
 export const NOMBRE_ROL: Record<Rol, string> = {
   trabajador: 'Trabajador',
@@ -68,6 +69,18 @@ function induccionParaSupervisor(r: RutaInduccion): RutaInduccion {
 }
 
 /**
+ * La persona evaluada solo ve el contenido cuando RR. HH. valida su evaluación:
+ * antes ve el estado, pero no borradores, calificaciones ni devoluciones.
+ */
+function evaluacionPropia(e: Evaluacion): Evaluacion {
+  if (definitiva(e)) return e
+  return {
+    ...e, calificaciones: [], fortalezas: '', mejoras: '', observaciones: '', resultado: null, envios: [],
+    historial: e.historial.map((h) => ({ ...h, detalle: undefined })),
+  }
+}
+
+/**
  * Filtra los datos que una persona puede ver, como lo hará RLS:
  * - RR. HH. ve todo.
  * - Un supervisor ve la ficha, la inducción y las ausencias (sin motivo ni tipo) de su equipo directo.
@@ -77,7 +90,7 @@ function induccionParaSupervisor(r: RutaInduccion): RutaInduccion {
  */
 export function datosVisibles(datos: Datos, usuarioId: string): Datos {
   const usuario = datos.empleados.find((e) => e.id === usuarioId)
-  const vacio = { solicitudes: [], inducciones: [], plantillas: [], reconocimientos: [], incidencias: [], soportes: [], ausencias: [], plantilla: {} }
+  const vacio = { solicitudes: [], inducciones: [], plantillas: [], reconocimientos: [], matrices: [], objetivos: [], ciclos: [], evaluaciones: [], incidencias: [], soportes: [], ausencias: [], plantilla: {} }
   if (!usuario?.activo) return { ...datos, ...vacio, empleados: usuario ? [usuario] : [] }
 
   const deptoDe = new Map(datos.empleados.map((e) => [e.id, e.departamento]))
@@ -113,6 +126,11 @@ export function datosVisibles(datos: Datos, usuarioId: string): Datos {
       .map((r) => (r.empleadoId === usuario.id ? r : induccionParaSupervisor(r))),
     plantillas: [],
     reconocimientos: datos.reconocimientos.filter((x) => conEquipo.has(x.empleadoId)),
+    // Desempeño: objetivos que aplican a la persona o a su equipo; evaluaciones propias y del equipo directo.
+    matrices: [],
+    objetivos: datos.objetivos.filter((o) => datos.empleados.some((e) => conEquipo.has(e.id) && aplicaA(o, e))),
+    evaluaciones: datos.evaluaciones.filter((e) => conEquipo.has(e.empleadoId))
+      .map((e) => (e.empleadoId === usuario.id ? evaluacionPropia(e) : e)),
     incidencias: datos.incidencias.filter(propio),
     soportes: datos.soportes.filter(propio),
     ausencias,

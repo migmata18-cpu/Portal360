@@ -8,6 +8,7 @@ import type {
 } from '@/tipos'
 import { desdeHoy, sumarDias } from '@/utilidades/fechas'
 import { normalizar } from '@/utilidades/texto'
+import { ciclosDemo, evaluacionesDemo, matricesDemo, objetivosDemo } from './desempenoDemo'
 
 export const CUENTAS_DEMO = [
   { id: 'e2', rol: 'Trabajador', detalle: 'Luis Fernández, analista de soporte' },
@@ -131,6 +132,8 @@ export function crearDatosDemo(): Datos {
   const plantillas = plantillasIniciales(desdeHoy(-30))
   const inducciones = rutasDemo(plantillas)
   const reconocimientos = reconocimientosDemo(inducciones)
+  const matrices = matricesDemo()
+  const ciclos = ciclosDemo()
 
   const soporte = (id: string, s: Solicitud, version: number, nombre: string, estado: Soporte['estado'], dias: number, observacion?: string): Soporte => ({
     id, solicitudId: s.id, empleadoId: s.empleadoId, version, estado, fueraDePlazo: false,
@@ -168,6 +171,10 @@ export function crearDatosDemo(): Datos {
     inducciones,
     plantillas,
     reconocimientos,
+    matrices,
+    objetivos: objetivosDemo(ciclos),
+    ciclos,
+    evaluaciones: evaluacionesDemo(matrices, ciclos, configuracion.desempeno.categorias),
     incidencias: [
       { id: 'i1', empleadoId: 'e2', tipo: 'Reconocimiento', fecha: desdeHoy(-2), descripcion: 'Excelente disposición durante su primera semana.' },
       { id: 'i2', empleadoId: 'e11', tipo: 'Retardo', fecha: desdeHoy(-3), descripcion: 'Llegada 25 minutos después de la hora establecida.' },

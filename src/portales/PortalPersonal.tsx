@@ -1,6 +1,7 @@
-import { CalendarDays, ClipboardCheck, FileCheck2, FileClock, House, Orbit, ShieldCheck, UsersRound } from 'lucide-react'
+import { CalendarDays, ClipboardCheck, FileCheck2, FileClock, Gauge, House, Orbit, ShieldCheck, UsersRound } from 'lucide-react'
+import { Suspense } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
-import { Persona } from '@/componentes/Basicos'
+import { Cargando, Persona } from '@/componentes/Basicos'
 import { useUsuario } from '@/contexto/sesion'
 import { esGestor, puedeSupervisar } from '@/dominio/permisos'
 import { BarraDemo } from './comunes'
@@ -15,6 +16,10 @@ const TITULOS = {
   '/equipo/calendario': 'Calendario del equipo',
   '/portal/induccion': 'Mi ruta de inducción',
   '/equipo/induccion': 'Inducción del equipo',
+  '/portal/desempeno': 'Mi desempeño',
+  '/portal/objetivos': 'Mis objetivos',
+  '/equipo/evaluaciones': 'Evaluaciones del equipo',
+  '/equipo/objetivos': 'Objetivos del equipo',
   '/portal/historial': 'Mi historial',
   '/equipo': 'Mi equipo',
 }
@@ -29,6 +34,7 @@ export function PortalPersonal() {
     { ruta: '/portal/solicitudes', texto: 'Solicitudes', icono: CalendarDays, tambien: ['/portal/vacaciones', '/portal/permisos', '/portal/solicitudes/'] },
     { ruta: '/portal/documentos', texto: 'Documentos', icono: FileCheck2 },
     { ruta: '/portal/induccion', texto: 'Inducción', icono: ClipboardCheck },
+    { ruta: '/portal/desempeno', texto: 'Desempeño', icono: Gauge, tambien: ['/portal/desempeno/', '/portal/objetivos'] },
     { ruta: '/portal/historial', texto: 'Historial', icono: FileClock },
     ...(puedeSupervisar(usuario) ? [{ ruta: '/equipo', texto: 'Mi equipo', icono: UsersRound, tambien: ['/equipo/'] }] : []),
     ...(esGestor(usuario) ? [{ ruta: '/rrhh', texto: 'Consola RR. HH.', icono: ShieldCheck }] : []),
@@ -50,7 +56,7 @@ export function PortalPersonal() {
           })}
         </nav>
       </header>
-      <main id="contenido" tabIndex={-1} className="portal-contenido"><Outlet /></main>
+      <main id="contenido" tabIndex={-1} className="portal-contenido"><Suspense fallback={<Cargando />}><Outlet /></Suspense></main>
     </div>
   )
 }

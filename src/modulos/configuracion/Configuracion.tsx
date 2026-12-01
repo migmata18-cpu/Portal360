@@ -39,7 +39,7 @@ export function Configuracion() {
 
   return (
     <form noValidate onSubmit={guardar} className="pila">
-      <Encabezado titulo="Configuración" texto="Condiciones de los permisos, calendario laboral y umbrales de cobertura.">
+      <Encabezado titulo="Configuración" texto="Permisos, calendario laboral, cobertura, desempeño e inducción.">
         <button className="boton" disabled={enviando}>Guardar configuración</button>
       </Encabezado>
       {errores.length > 0 && <ul className="alerta lista-errores" role="alert">{errores.map((e) => <li key={e}>{e}</li>)}</ul>}
@@ -102,6 +102,33 @@ export function Configuracion() {
             </tr>))}
           </tbody>
         </table>
+      </section>
+
+      <section className="tarjeta">
+        <h2>Desempeño</h2>
+        <p className="suave">Categorías de resultado (de 0 a 100) y puntuación mínima preliminar para bonos. La puntuación es solo un requisito: los bonos y sus montos se definirán en la fase 2F.</p>
+        <table>
+          <thead><tr><th>Categoría</th><th>Desde (puntos)</th><th><span className="solo-lector">Acciones</span></th></tr></thead>
+          <tbody>{c.desempeno.categorias.map((cat, i) => (
+            <tr key={i}>
+              <td data-etiqueta="Categoría"><input aria-label={`Categoría ${i + 1}: nombre`} maxLength={30} value={cat.nombre} onChange={(e) => setC({ ...c, desempeno: { ...c.desempeno, categorias: c.desempeno.categorias.map((x, j) => (j === i ? { ...x, nombre: e.target.value } : x)) } })} /></td>
+              <td data-etiqueta="Desde"><input type="number" min="0" max="100" aria-label={`Categoría ${i + 1}: mínimo`} value={cat.minimo} onChange={(e) => setC({ ...c, desempeno: { ...c.desempeno, categorias: c.desempeno.categorias.map((x, j) => (j === i ? { ...x, minimo: Number(e.target.value) } : x)) } })} /></td>
+              <td data-etiqueta="Acciones"><button type="button" className="icono" aria-label={`Quitar categoría ${cat.nombre}`} disabled={c.desempeno.categorias.length <= 2} onClick={() => setC({ ...c, desempeno: { ...c.desempeno, categorias: c.desempeno.categorias.filter((_, j) => j !== i) } })}><Trash2 size={16} /></button></td>
+            </tr>))}
+          </tbody>
+        </table>
+        <div className="campos separada">
+          {c.desempeno.categorias.length < 6 && <button type="button" className="boton secundario alineado" onClick={() => setC({ ...c, desempeno: { ...c.desempeno, categorias: [...c.desempeno.categorias, { nombre: '', minimo: 50 }] } })}><Plus size={18} aria-hidden />Agregar categoría</button>}
+          <Campo etiqueta="Puntuación mínima para bonos (preliminar)"><input type="number" min="0" max="100" value={c.desempeno.umbralBono} onChange={(e) => setC({ ...c, desempeno: { ...c.desempeno, umbralBono: Number(e.target.value) } })} /></Campo>
+        </div>
+      </section>
+
+      <section className="tarjeta">
+        <h2>Inducción</h2>
+        <div className="campos">
+          <Campo etiqueta="Correcciones máximas para Onboarding Estrella"><input type="number" min="0" max="10" value={c.induccion.maxCorrecciones} onChange={(e) => setC({ ...c, induccion: { maxCorrecciones: Number(e.target.value) } })} /></Campo>
+        </div>
+        <p className="suave pie-nota">Se aplica a los reconocimientos que se otorguen desde ahora; los ya registrados no cambian.</p>
       </section>
     </form>
   )
