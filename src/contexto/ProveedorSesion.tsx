@@ -6,7 +6,7 @@ import type { Datos } from '@/tipos'
 import { Contexto, type ContextoSesion } from './sesion'
 
 const CLAVE = 'portal360-cuenta-demo'
-const VACIO: Datos = { empleados: [], solicitudes: [], tareas: [], incidencias: [], soportes: [], ausencias: [], plantilla: {}, configuracion: crearConfiguracion() }
+const VACIO: Datos = { empleados: [], solicitudes: [], inducciones: [], plantillas: [], reconocimientos: [], incidencias: [], soportes: [], ausencias: [], plantilla: {}, configuracion: crearConfiguracion() }
 const repositorioPredeterminado = crearRepositorioDemo()
 
 function leerCuenta(): string | null {
@@ -76,8 +76,14 @@ export function ProveedorSesion({ children, repositorio = repositorioPredetermin
     revisarSoporte: como(repositorio.revisarSoporte),
     guardarConfiguracion: como(repositorio.guardarConfiguracion),
     resolverSolicitud: como(repositorio.resolverSolicitud),
-    asignarTarea: como(repositorio.asignarTarea),
-    alternarTarea: como(repositorio.alternarTarea),
+    guardarAvatar: como(repositorio.guardarAvatar),
+    guardarPlantilla: como(repositorio.guardarPlantilla),
+    asignarInduccion: como(repositorio.asignarInduccion),
+    entregarTarea: como(repositorio.entregarTarea),
+    revisarTarea: como(repositorio.revisarTarea),
+    observarTarea: como(repositorio.observarTarea),
+    extenderPlazo: como(repositorio.extenderPlazo),
+    anularReconocimiento: como(repositorio.anularReconocimiento),
     registrarIncidencia: como(repositorio.registrarIncidencia),
   }
 

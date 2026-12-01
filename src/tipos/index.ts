@@ -20,6 +20,13 @@ export interface Empleado {
   ingreso: string
   diasVacaciones: number
   activo: boolean
+  /** Personaje elegido por la persona para su ruta de inducción. */
+  avatar?: Avatar
+}
+
+export interface Avatar {
+  color: number // índice de la paleta de personajes
+  estilo: number // 0 a 3: peinado o accesorio
 }
 
 /** Una acción registrada en la línea de tiempo de una solicitud. */
@@ -122,7 +129,10 @@ export interface Ausencia {
 export interface Datos {
   empleados: Empleado[]
   solicitudes: Solicitud[]
-  tareas: Tarea[]
+  inducciones: RutaInduccion[]
+  /** Solo RR. HH. recibe las plantillas. */
+  plantillas: PlantillaInduccion[]
+  reconocimientos: Reconocimiento[]
   incidencias: Incidencia[]
   soportes: Soporte[]
   ausencias: Ausencia[]
@@ -131,13 +141,113 @@ export interface Datos {
   configuracion: Configuracion
 }
 
-export interface Tarea {
+/* ---------- Inducción (fase 2D) ---------- */
+
+export type Revisor = 'Recursos Humanos' | 'Supervisor y RR. HH.'
+
+export interface TareaPlantilla {
   id: string
-  empleadoId: string
   titulo: string
   descripcion: string
-  limite: string
-  completada: boolean
+  /** Qué evidencia se exige. Vacío: no requiere evidencia. */
+  evidencia: string
+  /** Documento personal: el supervisor no ve la evidencia. */
+  restringida: boolean
+}
+
+export interface EtapaPlantilla {
+  id: string
+  /** Día de la ruta (1 a 30) en que vence la etapa. */
+  dia: number
+  nombre: string
+  objetivo: string
+  explicacion: string
+  instrucciones: string
+  criterios: string[]
+  revisor: Revisor
+  tareas: TareaPlantilla[]
+}
+
+export interface PlantillaInduccion {
+  id: string
+  nombre: string
+  descripcion: string
+  /** null: aplica a todos. */
+  departamento: Departamento | null
+  cargo: string | null
+  etapas: EtapaPlantilla[]
+  actualizada: string
+}
+
+/**
+ * Pendiente → Realizada (la marca el trabajador) → Validada (RR. HH.).
+ * Si RR. HH. la rechaza pasa a Corrección y el trabajador vuelve a entregarla.
+ */
+export type EstadoTarea = 'Pendiente' | 'Realizada' | 'Validada' | 'Corrección'
+
+export interface ObservacionTarea {
+  fecha: string
+  actorId: string
+  texto: string
+  /** El supervisor confirma que la tarea se cumplió. */
+  conformidad: boolean
+  archivo?: Archivo
+}
+
+export interface TareaRuta extends TareaPlantilla {
+  estado: EstadoTarea
+  entregadaEn?: string
+  nota?: string
+  archivo?: Archivo
+  validadaPor?: string
+  validadaEn?: string
+  /** Última observación de RR. HH. al validar o rechazar. */
+  observacion?: string
+  correcciones: number
+  observaciones: ObservacionTarea[]
+}
+
+export interface EtapaRuta extends Omit<EtapaPlantilla, 'tareas'> {
+  tareas: TareaRuta[]
+}
+
+export type Atribuible = 'Recursos Humanos' | 'Supervisor' | 'Ausencia protegida' | 'Otro'
+
+export interface Extension {
+  fecha: string
+  actorId: string
+  dias: number
+  atribuible: Atribuible
+  motivo: string
+}
+
+/** Copia de la plantilla asignada: si la plantilla cambia, la ruta en curso no se altera. */
+export interface RutaInduccion {
+  id: string
+  empleadoId: string
+  plantillaId: string
+  plantillaNombre: string
+  inicio: string
+  /** Grupo de incorporación comparable, por ejemplo 2026-11. */
+  cohorte: string
+  etapas: EtapaRuta[]
+  extensiones: Extension[]
+  historial: Evento[]
+}
+
+export type TipoReconocimiento = 'Campeón de inducción' | 'Onboarding Estrella' | 'Inducción completada'
+
+export interface Reconocimiento {
+  id: string
+  empleadoId: string
+  tipo: TipoReconocimiento
+  rutaId: string
+  cohorte: string
+  fecha: string
+  detalle: string
+  /** Preparado para el módulo de bonos (fase 2F). No se calcula ningún pago. */
+  bono: 'Pendiente de la fase 2F'
+  anulado?: { fecha: string; actorId: string; motivo: string }
 }
 
 export interface Incidencia {
@@ -154,6 +264,6 @@ export interface Periodo {
 }
 
 export type CambiosEmpleado = Pick<Empleado, 'nombre' | 'cargo' | 'departamento' | 'supervisorId' | 'diasVacaciones' | 'activo'>
-export type NuevaTarea = Pick<Tarea, 'empleadoId' | 'titulo' | 'descripcion' | 'limite'>
+export interface NuevaRuta { empleadoId: string; plantillaId: string; inicio: string }
 export type NuevaIncidencia = Omit<Incidencia, 'id'>
 export type AccionRevision = 'iniciar' | 'validar' | 'rechazar'

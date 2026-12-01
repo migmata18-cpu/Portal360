@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react'
+import { Award, Plus } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Buscador, Campo, Encabezado, ErrorFormulario, Etiqueta, Filtro, Persona, Vacio } from '@/componentes/Basicos'
 import { Modal } from '@/componentes/Modal'
@@ -51,7 +51,7 @@ function Registrar({ cerrar }: { cerrar: () => void }) {
 }
 
 export function Incidencias({ modo }: { modo: Modo }) {
-  const { empleados, incidencias } = useSesion()
+  const { empleados, incidencias, reconocimientos } = useSesion()
   const usuario = useUsuario()
   const gestion = modo === 'gestion'
   const [abierto, setAbierto] = useState(false)
@@ -92,6 +92,15 @@ export function Incidencias({ modo }: { modo: Modo }) {
             </tbody>
           </table>)}
       </section>
+      {!gestion && (
+        <section className="tarjeta separada" aria-labelledby="titulo-reconocimientos">
+          <h2 id="titulo-reconocimientos" className="subtitulo">Reconocimientos positivos</h2>
+          {reconocimientos.filter((x) => x.empleadoId === usuario.id && !x.anulado).length === 0
+            ? <Vacio titulo="Sin reconocimientos" texto="Los reconocimientos de tu inducción aparecerán aquí." icono={Award} />
+            : <ul className="lista">{reconocimientos.filter((x) => x.empleadoId === usuario.id && !x.anulado).map((x) => (
+                <li key={x.id}><div><strong>{x.tipo}</strong><small>{x.detalle} {formatear(x.fecha.slice(0, 10))}.</small></div><Etiqueta valor={x.tipo} /></li>))}
+              </ul>}
+        </section>)}
       {abierto && gestion && <Registrar cerrar={() => setAbierto(false)} />}
     </>
   )

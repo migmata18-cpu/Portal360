@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Award, Ban, CircleAlert, CircleCheck, CircleDashed, CircleMinus, CircleX, Clock3, FileCheck2, FileClock, FileUp, HeartPulse, Inbox, Landmark, LoaderCircle, Building2, Palmtree, Search, ShieldCheck, Siren, TimerOff, TriangleAlert, UserRound, UsersRound } from 'lucide-react'
+import { Award, Ban, Medal, Star, Trophy, Lock, Send, UserCheck, CircleDot, Hourglass, CircleSlash, CircleAlert, CircleCheck, CircleDashed, CircleMinus, CircleX, Clock3, FileCheck2, FileClock, FileUp, HeartPulse, Inbox, Landmark, LoaderCircle, Building2, Palmtree, Search, ShieldCheck, Siren, TimerOff, TriangleAlert, UserRound, UsersRound } from 'lucide-react'
 import { useId, type ReactElement, type ReactNode, cloneElement } from 'react'
 import { iniciales } from '@/utilidades/texto'
 
@@ -32,6 +32,22 @@ const ESTILOS: Record<string, [string, LucideIcon]> = {
   Permiso: ['azul', FileClock],
   Nacional: ['azul', Landmark],
   Empresa: ['gris', Building2],
+  Realizada: ['azul', Send],
+  'Por validar': ['ambar', Hourglass],
+  Validada: ['verde', CircleCheck],
+  'Corrección': ['rojo', CircleX],
+  'En curso': ['azul', CircleDot],
+  'Por iniciar': ['gris', CircleDashed],
+  Conformidad: ['verde', UserCheck],
+  Restringido: ['gris', Lock],
+  'Campeón de inducción': ['marino', Trophy],
+  'Onboarding Estrella': ['ambar', Star],
+  'Inducción completada': ['verde', Medal],
+  Obtenido: ['verde', CircleCheck],
+  'Por obtener': ['gris', CircleDashed],
+  Vigente: ['verde', CircleCheck],
+  Anulado: ['gris', CircleSlash],
+  General: ['gris', Building2],
 }
 
 export function Etiqueta({ valor }: { valor: string }) {

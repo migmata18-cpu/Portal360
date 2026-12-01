@@ -17,7 +17,8 @@ describe('datosVisibles', () => {
   it('un trabajador solo ve lo suyo', () => {
     const v = datosVisibles(datos, 'e2')
     expect(v.empleados.map((e) => e.id)).toEqual(['e2'])
-    for (const lista of [v.solicitudes, v.tareas, v.incidencias, v.soportes]) expect(ajenos(lista, 'e2')).toHaveLength(0)
+    for (const lista of [v.solicitudes, v.inducciones, v.reconocimientos, v.incidencias, v.soportes]) expect(ajenos(lista, 'e2')).toHaveLength(0)
+    expect(v.plantillas).toHaveLength(0)
     expect(v.solicitudes.length).toBeGreaterThan(0)
   })
 
@@ -52,7 +53,7 @@ describe('datosVisibles', () => {
   it('una cuenta inactiva o inexistente no ve datos de nadie', () => {
     const v = datosVisibles(datos, 'e9')
     expect(v.empleados.map((e) => e.id)).toEqual(['e9'])
-    expect([...v.solicitudes, ...v.tareas, ...v.incidencias, ...v.soportes, ...v.ausencias]).toHaveLength(0)
+    expect([...v.solicitudes, ...v.inducciones, ...v.reconocimientos, ...v.incidencias, ...v.soportes, ...v.ausencias]).toHaveLength(0)
     expect(datosVisibles(datos, 'nadie').empleados).toHaveLength(0)
   })
 })

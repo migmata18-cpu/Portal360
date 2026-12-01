@@ -11,7 +11,10 @@ import { Documentos } from '@/modulos/documentos/Documentos'
 import { Empleados } from '@/modulos/empleados/Empleados'
 import { MiEquipo } from '@/modulos/equipo/MiEquipo'
 import { Incidencias } from '@/modulos/incidencias/Incidencias'
-import { Induccion } from '@/modulos/induccion/Induccion'
+import { InduccionEquipo } from '@/modulos/induccion/InduccionEquipo'
+import { InduccionRRHH, ReconocimientosRRHH, ValidacionInduccion } from '@/modulos/induccion/InduccionRRHH'
+import { PlantillasInduccion } from '@/modulos/induccion/Plantillas'
+import { DetalleRuta, MiInduccion } from '@/modulos/induccion/Ruta'
 import { DashboardRRHH, InicioPersonal } from '@/modulos/inicio/Inicio'
 import { FichaSolicitud } from '@/modulos/solicitudes/Ficha'
 import { Solicitudes } from '@/modulos/solicitudes/Solicitudes'
@@ -49,11 +52,13 @@ export function App() {
               <Route path="/portal/permisos" element={<Solicitudes modo="personal" vista="Permiso" />} />
               <Route path="/portal/solicitudes/:id" element={<FichaSolicitud modo="personal" />} />
               <Route path="/portal/documentos" element={<Documentos modo="personal" />} />
-              <Route path="/portal/induccion" element={<Induccion modo="personal" />} />
+              <Route path="/portal/induccion" element={<MiInduccion />} />
               <Route path="/portal/historial" element={<Incidencias modo="personal" />} />
               <Route element={<Proteger roles={['supervisor', 'admin']} />}>
                 <Route path="/equipo" element={<MiEquipo />} />
                 <Route path="/equipo/calendario" element={<CalendarioEquipo />} />
+                <Route path="/equipo/induccion" element={<InduccionEquipo />} />
+                <Route path="/equipo/induccion/:id" element={<DetalleRuta vista="supervisor" />} />
               </Route>
               <Route path="/portal/*" element={<NoEncontrada volver="/portal" />} />
             </Route>
@@ -68,7 +73,11 @@ export function App() {
               <Route path="/rrhh/calendario" element={<CalendarioRRHH />} />
               <Route path="/rrhh/documentos" element={<Documentos modo="gestion" />} />
               <Route path="/rrhh/configuracion" element={<Configuracion />} />
-              <Route path="/rrhh/induccion" element={<Induccion modo="gestion" />} />
+              <Route path="/rrhh/induccion" element={<InduccionRRHH />} />
+              <Route path="/rrhh/induccion/validacion" element={<ValidacionInduccion />} />
+              <Route path="/rrhh/induccion/plantillas" element={<PlantillasInduccion />} />
+              <Route path="/rrhh/induccion/reconocimientos" element={<ReconocimientosRRHH />} />
+              <Route path="/rrhh/induccion/:id" element={<DetalleRuta vista="gestion" />} />
               <Route path="/rrhh/incidencias" element={<Incidencias modo="gestion" />} />
               <Route path="/rrhh/*" element={<NoEncontrada volver="/rrhh" />} />
             </Route>

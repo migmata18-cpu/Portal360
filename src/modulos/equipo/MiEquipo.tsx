@@ -3,6 +3,7 @@ import { Link, NavLink } from 'react-router'
 import { Encabezado, Etiqueta, Persona, Progreso, Vacio } from '@/componentes/Basicos'
 import { useSesion, useUsuario } from '@/contexto/sesion'
 import { alertasCobertura } from '@/dominio/cobertura'
+import { resumenRuta } from '@/dominio/induccion'
 import { equipoDe } from '@/dominio/permisos'
 import { formatear, hoy } from '@/utilidades/fechas'
 
@@ -11,13 +12,14 @@ export function SubnavEquipo() {
     <nav className="subnav" aria-label="Secciones del equipo">
       <NavLink to="/equipo" end>Personas</NavLink>
       <NavLink to="/equipo/calendario" end>Calendario del equipo</NavLink>
+      <NavLink to="/equipo/induccion">Inducción del equipo</NavLink>
     </nav>
   )
 }
 
 /** Vista limitada del supervisor: fichas básicas, inducción y cobertura de su equipo. */
 export function MiEquipo() {
-  const { empleados, tareas, ausencias, plantilla, configuracion } = useSesion()
+  const { empleados, inducciones, ausencias, plantilla, configuracion } = useSesion()
   const usuario = useUsuario()
   const equipo = equipoDe(usuario.id, empleados)
   const deptos = [...new Set([usuario.departamento, ...equipo.map((e) => e.departamento)])]
@@ -53,16 +55,17 @@ export function MiEquipo() {
           <table>
             <thead><tr><th>Persona</th><th>Cargo</th><th>Ingreso</th><th>Estado</th><th>Inducción</th></tr></thead>
             <tbody>{equipo.map((e) => {
-              const propias = tareas.filter((t) => t.empleadoId === e.id)
+              const ruta = inducciones.find((r) => r.empleadoId === e.id && resumenRuta(r, hoy()).estado !== 'Completada')
+              const s = ruta && resumenRuta(ruta, hoy())
               return (
                 <tr key={e.id}>
                   <td data-etiqueta="Persona"><Persona nombre={e.nombre} detalle={e.correo} /></td>
                   <td data-etiqueta="Cargo">{e.cargo}</td>
                   <td data-etiqueta="Ingreso">{formatear(e.ingreso)}</td>
                   <td data-etiqueta="Estado"><Etiqueta valor={e.activo ? 'Activo' : 'Inactivo'} /></td>
-                  <td data-etiqueta="Inducción">{propias.length
-                    ? <Progreso nombre={e.nombre} hechas={propias.filter((t) => t.completada).length} total={propias.length} />
-                    : <span className="suave">Sin plan asignado</span>}</td>
+                  <td data-etiqueta="Inducción">{s
+                    ? <Link to={`/equipo/induccion/${ruta.id}`} className="sin-subrayado"><Progreso nombre={e.nombre} hechas={s.validadas} total={s.total} /></Link>
+                    : <span className="suave">Sin inducción en curso</span>}</td>
                 </tr>)
             })}</tbody>
           </table>)}

@@ -1,6 +1,6 @@
 // Reglas de acceso por rol. Reflejan las políticas RLS previstas para Supabase.
 import { categoriaDe } from '@/datos/catalogos'
-import type { Ausencia, Datos, Departamento, Empleado, Rol, Solicitud } from '@/tipos'
+import type { Ausencia, Datos, Departamento, Empleado, Rol, RutaInduccion, Solicitud } from '@/tipos'
 
 export const NOMBRE_ROL: Record<Rol, string> = {
   trabajador: 'Trabajador',
@@ -52,15 +52,32 @@ function aAusencia(s: Solicitud, departamento: Departamento, ver: 'completa' | '
 }
 
 /**
+ * Inducción vista por el supervisor: sin documentos personales restringidos, sin la observación de RR. HH.
+ * sobre ellos y sin el motivo de las extensiones (podría revelar una ausencia médica).
+ */
+function induccionParaSupervisor(r: RutaInduccion): RutaInduccion {
+  return {
+    ...r,
+    etapas: r.etapas.map((e) => ({
+      ...e,
+      tareas: e.tareas.map((t) => (t.restringida ? { ...t, archivo: undefined, nota: undefined, observacion: undefined } : t)),
+    })),
+    extensiones: r.extensiones.map((x) => ({ ...x, motivo: 'Justificación reservada a Recursos Humanos.' })),
+    historial: r.historial.map((h) => (h.accion.startsWith('Plazo extendido') || h.accion === 'Corrección solicitada' ? { ...h, detalle: undefined } : h)),
+  }
+}
+
+/**
  * Filtra los datos que una persona puede ver, como lo hará RLS:
  * - RR. HH. ve todo.
  * - Un supervisor ve la ficha, la inducción y las ausencias (sin motivo ni tipo) de su equipo directo.
  * - Cada persona ve la cobertura de su departamento de forma anónima.
  * - Solicitudes, soportes e incidencias ajenas solo los ve RR. HH.
+ * - Las plantillas de inducción y la comparación entre cohortes solo las ve RR. HH.
  */
 export function datosVisibles(datos: Datos, usuarioId: string): Datos {
   const usuario = datos.empleados.find((e) => e.id === usuarioId)
-  const vacio = { solicitudes: [], tareas: [], incidencias: [], soportes: [], ausencias: [], plantilla: {} }
+  const vacio = { solicitudes: [], inducciones: [], plantillas: [], reconocimientos: [], incidencias: [], soportes: [], ausencias: [], plantilla: {} }
   if (!usuario?.activo) return { ...datos, ...vacio, empleados: usuario ? [usuario] : [] }
 
   const deptoDe = new Map(datos.empleados.map((e) => [e.id, e.departamento]))
@@ -92,7 +109,10 @@ export function datosVisibles(datos: Datos, usuarioId: string): Datos {
     ...datos,
     empleados: datos.empleados.filter((e) => conEquipo.has(e.id)),
     solicitudes: datos.solicitudes.filter(propio),
-    tareas: datos.tareas.filter((t) => conEquipo.has(t.empleadoId)),
+    inducciones: datos.inducciones.filter((r) => conEquipo.has(r.empleadoId))
+      .map((r) => (r.empleadoId === usuario.id ? r : induccionParaSupervisor(r))),
+    plantillas: [],
+    reconocimientos: datos.reconocimientos.filter((x) => conEquipo.has(x.empleadoId)),
     incidencias: datos.incidencias.filter(propio),
     soportes: datos.soportes.filter(propio),
     ausencias,

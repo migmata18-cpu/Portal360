@@ -121,18 +121,17 @@ describe('repositorio de demostración: configuración y permisos', () => {
     await expect(r.guardarEmpleado('e1', 'e6', { ...jose, supervisorId: 'e2' })).rejects.toThrow(/supervisor activo/)
   })
 
-  it('cada persona marca solo sus tareas; RR. HH. no registra incidencias propias', async () => {
+  it('RR. HH. no registra incidencias propias', async () => {
     const r = repo()
-    await expect(r.alternarTarea('e6', 'e2-t3')).rejects.toThrow(/asignada/)
-    await r.alternarTarea('e2', 'e2-t3')
-    expect((await r.cargar('e2')).tareas.find((t) => t.id === 'e2-t3')?.completada).toBe(true)
     await expect(r.registrarIncidencia('e1', { empleadoId: 'e1', tipo: 'Reconocimiento', fecha: desdeHoy(0), descripcion: 'Descripción de prueba' })).rejects.toThrow(/propias/)
   })
 
   it('una cuenta inactiva no puede actuar y cada repositorio empieza limpio', async () => {
     const r = repo()
     await expect(r.crearSolicitud('e9', permiso(lunes(8)))).rejects.toThrow(/no está activa/)
-    await r.alternarTarea('e2', 'e2-t3')
-    expect((await repo().cargar('e2')).tareas.find((t) => t.id === 'e2-t3')?.completada).toBe(false)
+    await r.entregarTarea('e2', 'r-e2', 'capacitacion-1', { nota: '', archivo: pdf })
+    const estado = (x: Awaited<ReturnType<typeof r.cargar>>) => x.inducciones[0].etapas[3].tareas[0].estado
+    expect(estado(await r.cargar('e2'))).toBe('Realizada')
+    expect(estado(await repo().cargar('e2'))).toBe('Pendiente')
   })
 })

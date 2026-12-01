@@ -1,8 +1,13 @@
 // Datos completamente ficticios. Se reemplazarán por Supabase.
 import { esLaborable } from '@/dominio/calendario'
 import { crearConfiguracion } from '@/dominio/configuracion'
-import type { Configuracion, Datos, Departamento, Empleado, EstadoSolicitud, Rol, Solicitud, Soporte, Tarea, TipoSolicitud } from '@/tipos'
+import { crearRuta, plantillasIniciales, reconocimientosNuevos } from '@/dominio/induccion'
+import type {
+  Configuracion, Datos, Departamento, Empleado, EstadoSolicitud, EstadoTarea, PlantillaInduccion, Reconocimiento, Rol,
+  RutaInduccion, Solicitud, Soporte, TipoSolicitud,
+} from '@/tipos'
 import { desdeHoy, sumarDias } from '@/utilidades/fechas'
+import { normalizar } from '@/utilidades/texto'
 
 export const CUENTAS_DEMO = [
   { id: 'e2', rol: 'Trabajador', detalle: 'Luis Fernández, analista de soporte' },
@@ -18,19 +23,70 @@ const emp = (
   ingreso: desdeHoy(-antiguedad), diasVacaciones, activo,
 })
 
-const PLAN: [string, string][] = [
-  ['Completar datos personales', 'Revisa y confirma los datos de tu ficha.'],
-  ['Leer el manual de convivencia', 'Conoce las normas y los valores de la empresa.'],
-  ['Conocer al equipo', 'Reunión de bienvenida con tu departamento.'],
-  ['Curso de seguridad laboral', 'Completa la formación introductoria.'],
-  ['Definir objetivos iniciales', 'Acuerda con tu supervisor las metas del primer mes.'],
-]
+const enRuta = (r: RutaInduccion, dia: number, hora = 15) => `${sumarDias(r.inicio, dia - 1)}T${hora}:00:00.000Z`
+const archivoPara = (evidencia: string) => ({ nombre: `${normalizar(evidencia).replace(/[^a-z0-9]+/g, '-')}.pdf`, tamano: 163_840, tipo: 'application/pdf' })
 
-const plan = (empleadoId: string, completadas: number, inicio: number): Tarea[] =>
-  PLAN.map(([titulo, descripcion], i) => ({
-    id: `${empleadoId}-t${i}`, empleadoId, titulo, descripcion,
-    limite: desdeHoy(inicio + i * 4), completada: i < completadas,
-  }))
+/** Aplica estados a las tareas de una etapa: entregadas el día indicado y validadas al día siguiente. */
+function avanzar(r: RutaInduccion, etapaId: string, estados: EstadoTarea[], diaEntrega: number, validador = 'e1') {
+  const etapa = r.etapas.find((e) => e.id === etapaId)!
+  etapa.tareas.forEach((t, i) => {
+    const estado = estados[i] ?? 'Pendiente'
+    if (estado === 'Pendiente') return
+    t.estado = estado
+    t.entregadaEn = enRuta(r, diaEntrega)
+    if (t.evidencia) t.archivo = archivoPara(t.evidencia)
+    r.historial.push({ fecha: t.entregadaEn, actorId: r.empleadoId, accion: 'Tarea marcada como realizada', detalle: t.titulo })
+    if (estado === 'Validada') {
+      Object.assign(t, { validadaPor: validador, validadaEn: enRuta(r, diaEntrega + 1) })
+      r.historial.push({ fecha: t.validadaEn!, actorId: validador, accion: 'Tarea validada', detalle: t.titulo })
+    }
+  })
+}
+
+function rutasDemo(plantillas: PlantillaInduccion[]): RutaInduccion[] {
+  const p = (id: string) => plantillas.find((x) => x.id === id)!
+  const todas = (r: RutaInduccion, dias: number[]) => r.etapas.forEach((e, i) => avanzar(r, e.id, e.tareas.map(() => 'Validada'), dias[i]))
+  const cohorte = desdeHoy(-9).slice(0, 7)
+
+  // Luis: día 10. Seguridad laboral con una tarea por validar y otra en corrección (vencida).
+  const luis = { ...crearRuta('r-e2', p('p-tecnologia'), 'e2', desdeHoy(-9)), cohorte }
+  avanzar(luis, 'bienvenida', ['Validada', 'Validada', 'Validada'], 1)
+  avanzar(luis, 'documentacion', ['Validada', 'Validada', 'Validada'], 3)
+  avanzar(luis, 'seguridad', ['Validada', 'Realizada', 'Realizada'], 6)
+  const acta = luis.etapas[2].tareas[2]
+  Object.assign(acta, { estado: 'Corrección', correcciones: 1, observacion: 'El acta no tiene la firma de quien entrega el equipo. Adjunta la versión firmada.' })
+  luis.historial.push({ fecha: enRuta(luis, 7), actorId: 'e1', accion: 'Corrección solicitada', detalle: `${acta.titulo}: ${acta.observacion}` })
+  luis.etapas[0].tareas[0].observaciones.push({ fecha: enRuta(luis, 1, 20), actorId: 'e6', texto: 'Participó con muy buena disposición y preguntas pertinentes.', conformidad: true })
+  luis.historial.push({ fecha: enRuta(luis, 1, 20), actorId: 'e6', accion: 'Observación del supervisor', detalle: luis.etapas[0].tareas[0].titulo })
+
+  // Camila: día 2. Bienvenida en curso.
+  const camila = { ...crearRuta('r-e3', p('p-ventas'), 'e3', desdeHoy(-1)), cohorte }
+  avanzar(camila, 'bienvenida', ['Validada', 'Realizada'], 1)
+
+  // Daniela: día 19. Cuatro etapas completas; integración en curso.
+  const daniela = { ...crearRuta('r-e7', p('p-general'), 'e7', desdeHoy(-18)), cohorte }
+  for (const [id, dia] of [['bienvenida', 1], ['documentacion', 2], ['seguridad', 6], ['capacitacion', 13]] as const)
+    avanzar(daniela, id, ['Validada', 'Validada', 'Validada'], dia)
+  avanzar(daniela, 'integracion', ['Realizada'], 18)
+
+  // Rutas ya cerradas de cohortes anteriores: Elena a tiempo; Mariana con documentación tardía.
+  const elena = crearRuta('r-e11', p('p-tecnologia'), 'e11', desdeHoy(-600))
+  todas(elena, [1, 3, 6, 13, 20, 28])
+  const mariana = crearRuta('r-e5', p('p-general'), 'e5', desdeHoy(-720))
+  todas(mariana, [1, 9, 7, 14, 20, 29])
+
+  return [luis, camila, daniela, elena, mariana]
+}
+
+/** Los reconocimientos iniciales salen de las mismas reglas que se aplican en la aplicación. */
+function reconocimientosDemo(rutas: RutaInduccion[]): Reconocimiento[] {
+  return reconocimientosNuevos(rutas, []).map((n, i) => {
+    const r = rutas.find((x) => x.id === n.rutaId)!
+    const fecha = r.etapas.flatMap((e) => e.tareas).reduce((m, t) => (t.validadaEn! > m ? t.validadaEn! : m), '')
+    r.historial.push({ fecha, actorId: 'sistema', accion: 'Reconocimiento otorgado', detalle: n.tipo })
+    return { ...n, id: `rc${i + 1}`, fecha, bono: 'Pendiente de la fase 2F' }
+  })
+}
 
 /** Mueve una fecha al siguiente día laborable para que los ejemplos tengan sentido. */
 const laborable = (dias: number, config: Configuracion) => {
@@ -72,6 +128,10 @@ export function crearDatosDemo(): Datos {
     sol('s11', 'e10', 'Vacaciones', 12, 4, 'Descanso de fin de año.', 'Pendiente'),
   ]
 
+  const plantillas = plantillasIniciales(desdeHoy(-30))
+  const inducciones = rutasDemo(plantillas)
+  const reconocimientos = reconocimientosDemo(inducciones)
+
   const soporte = (id: string, s: Solicitud, version: number, nombre: string, estado: Soporte['estado'], dias: number, observacion?: string): Soporte => ({
     id, solicitudId: s.id, empleadoId: s.empleadoId, version, estado, fueraDePlazo: false,
     archivo: { nombre, tamano: 184_320, tipo: 'application/pdf' }, cargadoEn: momento(dias),
@@ -93,19 +153,21 @@ export function crearDatosDemo(): Datos {
   return {
     empleados: [
       emp('e1', 'Valeria Rojas', 'valeria.rojas', 'Gerente de RR. HH.', 'Recursos Humanos', 'admin', null, 1600, 18),
-      emp('e2', 'Luis Fernández', 'luis.fernandez', 'Analista de soporte', 'Tecnología', 'trabajador', 'e6', 14, 15),
+      { ...emp('e2', 'Luis Fernández', 'luis.fernandez', 'Analista de soporte', 'Tecnología', 'trabajador', 'e6', 9, 15), avatar: { color: 0, estilo: 1 } },
       emp('e3', 'Camila Torres', 'camila.torres', 'Ejecutiva comercial', 'Ventas', 'trabajador', 'e10', 8, 15),
       emp('e4', 'Andrés Medina', 'andres.medina', 'Contador', 'Finanzas', 'trabajador', 'e1', 900, 12),
       emp('e5', 'Mariana Silva', 'mariana.silva', 'Coordinadora logística', 'Operaciones', 'trabajador', 'e8', 720, 9),
       emp('e6', 'José Paredes', 'jose.paredes', 'Líder de desarrollo', 'Tecnología', 'supervisor', 'e1', 480, 14),
-      emp('e7', 'Daniela Núñez', 'daniela.nunez', 'Analista de selección', 'Recursos Humanos', 'trabajador', 'e1', 21, 15),
+      emp('e7', 'Daniela Núñez', 'daniela.nunez', 'Analista de selección', 'Recursos Humanos', 'trabajador', 'e1', 18, 15),
       emp('e8', 'Ricardo Blanco', 'ricardo.blanco', 'Supervisor de almacén', 'Operaciones', 'supervisor', 'e1', 1300, 6),
       emp('e9', 'Sofía Herrera', 'sofia.herrera', 'Asesora de ventas', 'Ventas', 'trabajador', 'e10', 1000, 4, false),
       emp('e10', 'Gabriel Ortega', 'gabriel.ortega', 'Gerente de ventas', 'Ventas', 'supervisor', 'e1', 2100, 20),
       emp('e11', 'Elena Castro', 'elena.castro', 'Desarrolladora web', 'Tecnología', 'trabajador', 'e6', 600, 13),
     ],
     solicitudes,
-    tareas: [...plan('e2', 2, -9), ...plan('e3', 1, -1), ...plan('e7', 5, -18)],
+    inducciones,
+    plantillas,
+    reconocimientos,
     incidencias: [
       { id: 'i1', empleadoId: 'e2', tipo: 'Reconocimiento', fecha: desdeHoy(-2), descripcion: 'Excelente disposición durante su primera semana.' },
       { id: 'i2', empleadoId: 'e11', tipo: 'Retardo', fecha: desdeHoy(-3), descripcion: 'Llegada 25 minutos después de la hora establecida.' },
