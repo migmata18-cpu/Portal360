@@ -8,16 +8,20 @@ demostración, sin depender de estos archivos.
 
 | Archivo | Qué hace |
 |---|---|
+| `00_revision_previa.sql` | **Solo lectura.** Revisa el estado del proyecto remoto antes de ejecutar nada. |
 | `01_estructura.sql` | Tipos, esquema `privado` y las 52 tablas con sus relaciones. |
 | `02_restricciones_indices.sql` | Reglas que la base nunca deja romper (mínimos de la LOTTT, sin solapes, sin duplicados, sin autoaprobaciones) e índices. |
-| `03_funciones.sql` | Ayudas internas y protecciones automáticas: historial de solo inserción, cálculos congelados, auditoría, supervisión sin ciclos, vínculo de cuentas por correo. |
+| `03_funciones.sql` | Ayudas internas y protecciones automáticas: historial de solo inserción, cálculos congelados, auditoría, supervisión sin ciclos, vínculo de cuentas por correo (solo con el correo confirmado). |
 | `04_operaciones.sql` | 46 operaciones transaccionales (aprobar, validar, evaluar, calcular, pagar…). Bloquean filas y validan permisos dentro de la base. |
 | `05_seguridad.sql` | Permisos y 104 políticas RLS: todo denegado salvo lo concedido; sin acceso anónimo. |
 | `06_storage.sql` | 4 buckets privados (5 MB; PDF, JPG o PNG) y 8 políticas por titular, supervisor y RR. HH. |
 | `07_datos_demo.sql` | Datos ficticios del modo demostración (12 empleados). **Generado**: `npm run semilla:sql`. |
 | `08_usuarios_demo.sql` | Vincula las 4 cuentas de prueba con sus fichas. No crea usuarios ni contraseñas. |
-| `09_verificacion.sql` | Consultas de comprobación; no modifica nada. |
+| `09_verificacion.sql` | **Solo lectura.** 15 comprobaciones finales; todas deben decir «OK». |
 | `pruebas/` | Pruebas automáticas con PostgreSQL local (PGlite): `npm run test:sql`. |
+| `REVISION.md` | Revisión de seguridad previa a la ejecución remota, riesgos y dependencias de Edge Functions. |
+| `PRUEBAS_REALES.md` | Procedimiento para probar en Supabase la concurrencia, Auth, la API y Storage. |
+| `DIAGRAMA.md` | Diagrama de relaciones de las 52 tablas. |
 
 ## Requisitos
 
@@ -28,17 +32,26 @@ demostración, sin depender de estos archivos.
 
 ## Orden de ejecución (cuando se autorice)
 
-1. En Supabase → **SQL Editor** → *New query*, pegar y ejecutar **uno por uno**, en orden:
-   `01`, `02`, `03`, `04`, `05`, `06`, `07`.
-   Cada archivo es una transacción: si algo falla, no queda nada a medias.
-2. En **Authentication → Users → Add user → Create new user**, crear las 4 cuentas con
-   *Auto Confirm User* marcado y una contraseña que solo tú conozcas (no la escribas en GitHub):
+El *SQL Editor* de Supabase muestra solo el resultado de la última consulta de cada ejecución; por eso
+`00` y `09` devuelven una sola tabla con una fila por comprobación.
+
+1. **Revisión previa.** En Supabase → **SQL Editor** → *New query*, pegar y ejecutar
+   `00_revision_previa.sql`. Si alguna fila dice «REVISAR», detente y comparte el resultado.
+2. **Cerrar el registro público.** En **Authentication → Sign In / Providers**, desactivar
+   *Allow new users to sign up* (las cuentas las creará RR. HH.; ver `docs/diseno-invitaciones.md`).
+3. **Estructura y datos.** Pegar y ejecutar **uno por uno**, en orden: `01`, `02`, `03`, `04`, `05`,
+   `06`, `07`. Cada archivo es una transacción: si algo falla, no queda nada a medias. Cada uno debe
+   terminar con «Success. No rows returned».
+4. **Cuentas.** En **Authentication → Users → Add user → Create new user**, crear las 4 cuentas con
+   *Auto Confirm User* marcado y una contraseña que solo tú conozcas (no la escribas en GitHub ni en el chat):
    - `luis.fernandez@portal360.example` (trabajador)
    - `jose.paredes@portal360.example` (supervisor)
    - `valeria.rojas@portal360.example` (RR. HH.)
    - `martin.salazar@portal360.example` (segunda cuenta de RR. HH.)
-3. Ejecutar `08_usuarios_demo.sql`: las cuatro filas deben decir «Vinculada».
-4. Ejecutar `09_verificacion.sql` y comparar cada resultado con el esperado que indica el archivo.
+5. Ejecutar `08_usuarios_demo.sql`: las cuatro filas deben decir «Vinculada». Si una dice «FALTA
+   confirmar el correo», bórrala en *Users* y créala de nuevo con *Auto Confirm User*.
+6. Ejecutar `09_verificacion.sql`: las 15 filas deben decir «OK».
+7. (Opcional) Seguir `PRUEBAS_REALES.md` para probar concurrencia, API y Storage.
 
 El rol de cada cuenta lo define su ficha en `empleados`, no la cuenta: nadie puede darse
 permisos al registrarse.
@@ -75,7 +88,7 @@ permisos al registrarse.
 ## Pruebas
 
 ```bash
-npm run test:sql      # 34 pruebas de seguridad y reglas transaccionales (PostgreSQL local)
+npm run test:sql      # 41 pruebas de seguridad y reglas transaccionales (PostgreSQL local)
 npm run semilla:sql   # regenera 07_datos_demo.sql desde los datos de demostración
 ```
 

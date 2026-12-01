@@ -2,7 +2,8 @@
 // Cada escenario actúa con la identidad indicada (como lo haría Supabase con el JWT) y se revierte al terminar.
 import type { PGlite } from '@electric-sql/pglite'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { como, crearBase, filas, identidad, rechaza, transaccion, uuid, valor } from './base'
+import { como, crearBase, crearBaseVacia, filas, leerSql, identidad, rechaza, transaccion, uuid, valor } from './base'
+import type { Quien } from './base'
 
 let db: PGlite
 beforeAll(async () => { db = await crearBase() })
@@ -10,6 +11,7 @@ beforeAll(async () => { db = await crearBase() })
 const E = { valeria: uuid('e1'), luis: uuid('e2'), camila: uuid('e3'), andres: uuid('e4'), mariana: uuid('e5'), jose: uuid('e6'), elena: uuid('e11'), martin: uuid('e12') }
 const tarea = (ruta: string, etapa: string, clave: string) => uuid(`${ruta}:${etapa}:${clave}`)
 const n = (sql: string, params: unknown[] = []) => valor<number>(db, `select count(*)::int from (${sql}) x`, params)
+async function como2(correo: string, pasos: () => Promise<void>) { await identidad(db, { correo } as Quien); await pasos() }
 const DENEGADO = /permission denied|permiso denegado/i
 const RLS = /row-level security|seguridad a nivel de fila/i
 
@@ -47,7 +49,7 @@ describe('Acceso anónimo', () => {
     })
   })
   test('una cuenta sin ficha o inactiva no ve datos', async () => {
-    await db.query(`insert into auth.users (email) values ('desconocida@portal360.example'), ('sofia.herrera@portal360.example')`)
+    await db.query(`insert into auth.users (email, email_confirmed_at) values ('desconocida@portal360.example', now()), ('sofia.herrera@portal360.example', now())`)
     for (const correo of ['desconocida@portal360.example', 'sofia.herrera@portal360.example']) {
       await como(db, { correo }, async () => {
         expect(await n('select * from public.solicitudes')).toBe(0)
@@ -56,9 +58,10 @@ describe('Acceso anónimo', () => {
         await rechaza(db, `select public.crear_solicitud('Vacaciones', current_date + 30, current_date + 31, 'Prueba de cuenta inactiva')`, [], /Sesión no válida/)
       })
     }
-    // Sofía está inactiva: puede leer su propia ficha para ver el aviso, nada más.
+    // Sofía está inactiva: su cuenta no se vincula con la ficha y no ve nada.
+    expect(await valor(db, `select auth_user_id from public.empleados where correo = 'sofia.herrera@portal360.example'`)).toBeNull()
     await como(db, { correo: 'sofia.herrera@portal360.example' }, async () => {
-      expect(await filas(db, 'select nombre, activo from public.empleados')).toEqual([{ nombre: 'Sofía Herrera', activo: false }])
+      expect(await n('select * from public.empleados')).toBe(0)
     })
   })
 })
@@ -433,6 +436,82 @@ describe('Almacenamiento privado de documentos', () => {
     await identidad(db, 'martin')
     expect((await db.query('delete from storage.objects')).affectedRows).toBe(0)
     expect(await n('select * from storage.objects')).toBe(archivos.length + 1)
+    })
+  })
+})
+
+describe('Revisión previa a la ejecución remota', () => {
+  test('00_revision_previa.sql: proyecto vacío sin alertas; con datos previos, avisa', async () => {
+    const vacia = await crearBaseVacia()
+    const estados = (await vacia.query<{ comprobacion: string; estado: string }>(leerSql('00_revision_previa.sql'))).rows
+    expect(estados.filter((x) => x.estado.startsWith('REVISAR'))).toEqual([])
+    // Si alguien ya ejecutó las tablas del stash, la revisión lo detecta.
+    await vacia.exec(`create table public.perfiles (id uuid primary key)`)
+    const despues = (await vacia.query<{ comprobacion: string; estado: string }>(leerSql('00_revision_previa.sql'))).rows
+    expect(despues.filter((x) => x.estado.startsWith('REVISAR')).map((x) => x.comprobacion)).toEqual(['Tablas en public', 'Tablas con nombres de Portal360 (incluidas las del stash)'])
+    await vacia.close()
+  })
+  test('09_verificacion.sql: todas las comprobaciones en OK', async () => {
+    const r = (await db.query<{ comprobacion: string; obtenido: string; esperado: string; estado: string }>(leerSql('09_verificacion.sql'))).rows
+    expect(r).toHaveLength(15)
+    expect(r.filter((x) => x.estado !== 'OK')).toEqual([])
+  })
+  test('una cuenta sin correo confirmado no se vincula a ninguna ficha', async () => {
+    await transaccion(db, async () => {
+      await db.query(`insert into auth.users (email) values ('camila.torres@portal360.example')`)
+      expect(await valor(db, 'select auth_user_id from public.empleados where id = $1', [E.camila])).toBeNull()
+      await como2('camila.torres@portal360.example', async () => {
+        expect(await n('select * from public.empleados')).toBe(0)
+        await rechaza(db, `select public.crear_solicitud('Vacaciones', privado.hoy() + 30, privado.hoy() + 31, 'Prueba sin confirmar')`, [], /Sesión no válida/)
+      })
+      // La confirmación la registra el servidor de Supabase Auth, sin sesión de usuario.
+      await db.exec(`reset role; select set_config('request.jwt.claims', '', true)`)
+      await db.query(`update auth.users set email_confirmed_at = now() where email = 'camila.torres@portal360.example'`)
+      expect(await valor(db, 'select auth_user_id is not null from public.empleados where id = $1', [E.camila])).toBe(true)
+    })
+  })
+  test('el registro de auditoría no lo altera nadie', async () => {
+    for (const quien of ['luis', 'jose', 'valeria'] as const) {
+      await como(db, quien, async () => {
+        await rechaza(db, `insert into public.auditoria (tabla, registro, operacion) values ('x', 'x', 'INSERT')`, [], DENEGADO)
+        await rechaza(db, `update public.auditoria set tabla = 'x'`, [], DENEGADO)
+        await rechaza(db, `delete from public.auditoria`, [], DENEGADO)
+        await rechaza(db, `delete from public.historial_eventos`, [], DENEGADO)
+      })
+    }
+    await como(db, 'luis', async () => { expect(await n('select * from public.auditoria')).toBe(0) })
+    await transaccion(db, async () => {
+      await rechaza(db, `update public.auditoria set tabla = 'x'`, [], /conserva el historial/)
+      await rechaza(db, `delete from public.auditoria`, [], /conserva el historial/)
+    })
+  })
+  test('permisos efectivos de escritura directa: solo catálogos y borradores de RR. HH.', async () => {
+    const escritura = await filas<{ t: string }>(db, `select distinct table_name t from information_schema.role_table_grants
+      where table_schema = 'public' and grantee = 'authenticated' and privilege_type in ('INSERT', 'UPDATE', 'DELETE')
+      union select distinct table_name from information_schema.column_privileges
+      where table_schema = 'public' and grantee = 'authenticated' and privilege_type in ('INSERT', 'UPDATE') order by 1`)
+    expect(escritura.map((x) => x.t)).toEqual(['cargos', 'categorias_desempeno', 'ciclos', 'config_permisos', 'configuracion', 'departamentos', 'empleados',
+      'feriados', 'matrices', 'matriz_indicadores', 'objetivos', 'plan_condiciones', 'plan_tramos', 'plan_variables', 'planes_bono', 'plantilla_etapas',
+      'plantilla_tareas', 'plantillas_induccion', 'umbrales_cobertura'])
+    // Ninguna tabla con datos privados admite escritura directa (todo pasa por funciones que validan).
+    for (const t of ['salarios_mensuales', 'compensacion_condiciones', 'bonos', 'ajustes_pago', 'soportes', 'solicitudes', 'evaluaciones', 'calificaciones', 'auditoria', 'historial_eventos'])
+      expect(escritura.map((x) => x.t)).not.toContain(t)
+  })
+  test('las funciones internas con privilegios no se pueden invocar desde la aplicación', async () => {
+    const internas = await filas<{ f: string }>(db, `select p.proname f from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+      where s.nspname = 'privado' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute') order by 1`)
+    // Solo consultas de lectura que usan las políticas (ninguna escribe).
+    expect(internas.map((x) => x.f)).toEqual(['dueno_etapa', 'dueno_extension', 'dueno_ruta', 'dueno_tarea', 'es_rrhh', 'es_supervisor_de', 'propuso_con_documento',
+      'supervisor_ve_evidencia_induccion', 've_detalle_tarea', 've_empleado', 've_evaluacion', 've_evento', 've_objetivo', 've_plan', 'yo'])
+    for (const f of ['evento', 'otorgar_reconocimientos', 'auditar', 'vincular_usuario', 'exigir_rrhh'])
+      expect(await valor(db, `select bool_or(has_function_privilege('authenticated', p.oid, 'execute')) from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'privado' and p.proname = $1`, [f])).toBe(false)
+  })
+  test('el supervisor no obtiene salarios ni períodos vacacionales por funciones', async () => {
+    await como(db, 'jose', async () => {
+      await rechaza(db, 'select * from public.periodos_vacacionales($1)', [E.luis], /Solo la persona titular o RR. HH./)
+      expect(await n('select * from public.soportes')).toBe(0)
+      expect(await n('select * from public.compensacion_condiciones where empleado_id <> $1', [E.jose])).toBe(0)
+      expect(await n('select * from public.ajustes_pago')).toBe(0)
     })
   })
 })

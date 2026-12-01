@@ -26,13 +26,22 @@ export const CUENTAS = {
 } as const
 export type Quien = keyof typeof CUENTAS | 'anon' | 'servidor' | { correo: string }
 
+/** Base vacía con solo la emulación de Supabase (como un proyecto nuevo). */
+export async function crearBaseVacia(): Promise<PGlite> {
+  const db = new PGlite({ extensions: { btree_gist } })
+  await db.exec(leer('pruebas/emulacion-supabase.sql'))
+  return db
+}
+
+export const leerSql = leer
+
 export async function crearBase(): Promise<PGlite> {
   const db = new PGlite({ extensions: { btree_gist } })
   await db.exec(leer('pruebas/emulacion-supabase.sql'))
   // Dos cuentas existen ANTES de cargar los datos (las vincula 08) y dos se crean DESPUÉS (las vincula el trigger).
-  await db.query('insert into auth.users (email) values ($1), ($2)', [CUENTAS.luis, CUENTAS.jose])
+  await db.query('insert into auth.users (email, email_confirmed_at) values ($1, now()), ($2, now())', [CUENTAS.luis, CUENTAS.jose])
   for (const a of ARCHIVOS) await db.exec(leer(a))
-  await db.query('insert into auth.users (email) values ($1), ($2)', [CUENTAS.valeria, CUENTAS.martin])
+  await db.query('insert into auth.users (email, email_confirmed_at) values ($1, now()), ($2, now())', [CUENTAS.valeria, CUENTAS.martin])
   await db.exec(leer('08_usuarios_demo.sql'))
   return db
 }

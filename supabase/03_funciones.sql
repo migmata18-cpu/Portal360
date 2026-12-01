@@ -290,15 +290,19 @@ create trigger variables_borrador before insert or update or delete on public.pl
 create trigger condiciones_borrador before insert or update or delete on public.plan_condiciones for each row execute function privado.editable_en_borrador('plan_id', 'plan');
 create trigger tramos_borrador before insert or update or delete on public.plan_tramos for each row execute function privado.editable_en_borrador('plan_id', 'plan');
 
--- Vincula automáticamente una cuenta nueva de Supabase Auth con su ficha (por correo).
--- No crea fichas ni asigna roles: eso lo decide RR. HH.
+-- Vincula automáticamente una cuenta de Supabase Auth con su ficha (por correo), pero SOLO
+-- cuando el correo está confirmado: así nadie puede registrarse con el correo de otra persona
+-- (por ejemplo, de RR. HH.) y quedarse con su ficha antes de confirmar que el correo es suyo.
+-- No crea fichas ni asigna roles: eso lo decide RR. HH. Solo vincula fichas activas sin cuenta.
 create function privado.vincular_usuario() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
+  if new.email is null or new.email_confirmed_at is null then return new; end if;
   update public.empleados set auth_user_id = new.id
-  where correo = lower(new.email) and auth_user_id is null;
+  where correo = lower(new.email) and auth_user_id is null and activo;
   return new;
 end $$;
-create trigger portal360_vincular_usuario after insert on auth.users for each row execute function privado.vincular_usuario();
+create trigger portal360_vincular_usuario after insert or update of email_confirmed_at on auth.users
+  for each row execute function privado.vincular_usuario();
 
 commit;

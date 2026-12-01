@@ -20,7 +20,9 @@ begin;
 update public.empleados e set auth_user_id = u.id
 from auth.users u
 where lower(u.email) = e.correo
+  and u.email_confirmed_at is not null   -- solo cuentas con el correo confirmado
   and e.auth_user_id is null
+  and e.activo
   and e.correo in ('luis.fernandez@portal360.example', 'jose.paredes@portal360.example',
                    'valeria.rojas@portal360.example', 'martin.salazar@portal360.example');
 
@@ -28,7 +30,10 @@ commit;
 
 -- Resultado: las cuatro filas deben decir «Vinculada».
 select e.nombre, e.correo, e.rol,
-       case when e.auth_user_id is null then 'FALTA crear la cuenta en Authentication' else 'Vinculada' end as estado
+       case when e.auth_user_id is not null then 'Vinculada'
+            when exists (select 1 from auth.users u where lower(u.email) = e.correo and u.email_confirmed_at is null)
+              then 'FALTA confirmar el correo (crear la cuenta con «Auto Confirm User»)'
+            else 'FALTA crear la cuenta en Authentication' end as estado
 from public.empleados e
 where e.correo in ('luis.fernandez@portal360.example', 'jose.paredes@portal360.example',
                    'valeria.rojas@portal360.example', 'martin.salazar@portal360.example')
