@@ -15,6 +15,7 @@ export function SubnavEquipo() {
       <NavLink to="/equipo/induccion">Inducción del equipo</NavLink>
       <NavLink to="/equipo/evaluaciones">Evaluaciones</NavLink>
       <NavLink to="/equipo/objetivos" end>Objetivos</NavLink>
+      <NavLink to="/equipo/reconocimientos" end>Reconocimientos</NavLink>
     </nav>
   )
 }

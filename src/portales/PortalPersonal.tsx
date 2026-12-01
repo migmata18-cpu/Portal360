@@ -1,4 +1,4 @@
-import { CalendarDays, ClipboardCheck, FileCheck2, FileClock, Gauge, House, Orbit, ShieldCheck, UsersRound } from 'lucide-react'
+import { Award, CalendarDays, ClipboardCheck, FileCheck2, FileClock, Gauge, House, Orbit, ShieldCheck, UsersRound } from 'lucide-react'
 import { Suspense } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { Cargando, Persona } from '@/componentes/Basicos'
@@ -18,6 +18,8 @@ const TITULOS = {
   '/equipo/induccion': 'Inducción del equipo',
   '/portal/desempeno': 'Mi desempeño',
   '/portal/objetivos': 'Mis objetivos',
+  '/portal/billetera': 'Mis reconocimientos y bonos',
+  '/equipo/reconocimientos': 'Reconocimientos del equipo',
   '/equipo/evaluaciones': 'Evaluaciones del equipo',
   '/equipo/objetivos': 'Objetivos del equipo',
   '/portal/historial': 'Mi historial',
@@ -35,6 +37,7 @@ export function PortalPersonal() {
     { ruta: '/portal/documentos', texto: 'Documentos', icono: FileCheck2 },
     { ruta: '/portal/induccion', texto: 'Inducción', icono: ClipboardCheck },
     { ruta: '/portal/desempeno', texto: 'Desempeño', icono: Gauge, tambien: ['/portal/desempeno/', '/portal/objetivos'] },
+    { ruta: '/portal/billetera', texto: 'Reconocimientos y bonos', icono: Award },
     { ruta: '/portal/historial', texto: 'Historial', icono: FileClock },
     ...(puedeSupervisar(usuario) ? [{ ruta: '/equipo', texto: 'Mi equipo', icono: UsersRound, tambien: ['/equipo/'] }] : []),
     ...(esGestor(usuario) ? [{ ruta: '/rrhh', texto: 'Consola RR. HH.', icono: ShieldCheck }] : []),

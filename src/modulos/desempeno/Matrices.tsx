@@ -8,6 +8,7 @@ import { DEPARTAMENTOS } from '@/datos/catalogos'
 import { alcanceDe, sumaPesos, validarMatriz } from '@/dominio/desempeno'
 import type { AlcanceMatriz, Departamento, Indicador, Matriz, Responsable, Sentido, TipoIndicador } from '@/tipos'
 import { formatear, hoy } from '@/utilidades/fechas'
+import { ConfirmarActivacion } from '@/modulos/bonos/comunes'
 import { SubnavDesempenoRRHH } from './DesempenoRRHH'
 import { numero } from './formato'
 
@@ -95,6 +96,7 @@ function Editor({ inicial, cerrar }: { inicial: Matriz; cerrar: () => void }) {
             quitar={m.indicadores.length > 1 ? () => setM({ ...m, indicadores: m.indicadores.filter((_, j) => j !== k) }) : undefined} />))}
         {m.indicadores.length < 12 && <button type="button" className="boton secundario" onClick={() => setM({ ...m, indicadores: [...m.indicadores, indicadorVacio()] })}><Plus size={18} aria-hidden />Agregar indicador</button>}
         <p className="nota secundaria">{m.estado === 'Activa' ? 'La matriz está activa: debe quedar completa. ' : 'Un borrador puede guardarse incompleto. '}Las evaluaciones ya asignadas conservan su propia copia.</p>
+        <p className="nota secundaria">El filtro de palabras sensibles es solo una ayuda: no entiende el sentido del texto. Revisa que ningún indicador mida o penalice permisos, ausencias protegidas ni datos personales.</p>
         {errores.length > 0 && <ul className="alerta lista-errores" role="alert">{errores.slice(0, 8).map((x) => <li key={x}>{x}</li>)}</ul>}
         <ErrorFormulario mensaje={error} />
         <div className="acciones"><button type="button" className="boton secundario" onClick={cerrar}>Cancelar</button><button className="boton" disabled={enviando}>Guardar matriz</button></div>
@@ -107,6 +109,7 @@ export function MatricesRRHH() {
   const { matrices, empleados, cambiarEstadoMatriz, avisar } = useSesion()
   const [editar, setEditar] = useState<Matriz | null>(null)
   const [estado, setEstado] = useState('')
+  const [activar, setActivar] = useState<Matriz | null>(null)
   const { enviando, error, enviar } = useEnvio()
   const nombre = (id: string) => empleados.find((e) => e.id === id)?.nombre ?? 'Sin nombre'
   const nueva = (): Matriz => ({ id: '', nombre: '', descripcion: '', alcance: 'General', departamento: null, cargo: null, empleadoId: null, estado: 'Borrador', version: 1, actualizada: hoy(), indicadores: [indicadorVacio()] })
@@ -135,13 +138,14 @@ export function MatricesRRHH() {
               <div className="botones">
                 {m.estado !== 'Archivada' && <button type="button" className="boton compacto secundario" onClick={() => setEditar(structuredClone(m))}><Pencil size={16} aria-hidden />Editar</button>}
                 <button type="button" className="boton compacto secundario" onClick={() => setEditar(duplicar(m))}><Copy size={16} aria-hidden />Duplicar</button>
-                {m.estado !== 'Activa' && <button type="button" className="boton compacto secundario" disabled={enviando} onClick={() => cambiar(m, 'Activa', 'Matriz activada.')}><CircleCheck size={16} aria-hidden />Activar</button>}
+                {m.estado !== 'Activa' && <button type="button" className="boton compacto secundario" disabled={enviando} onClick={() => setActivar(m)}><CircleCheck size={16} aria-hidden />Activar</button>}
                 {m.estado === 'Activa' && <button type="button" className="boton compacto secundario" disabled={enviando} onClick={() => cambiar(m, 'Borrador', 'Matriz pasada a borrador.')}><FilePen size={16} aria-hidden />Pasar a borrador</button>}
                 {m.estado !== 'Archivada' && <button type="button" className="boton compacto secundario" disabled={enviando} onClick={() => cambiar(m, 'Archivada', 'Matriz archivada.')}><Archive size={16} aria-hidden />Archivar</button>}
               </div>
             </article>)
         })}</div>)}
       {editar && <Editor inicial={editar} cerrar={() => setEditar(null)} />}
+      {activar && <ConfirmarActivacion que="la matriz" exito="Matriz activada." accion={() => cambiarEstadoMatriz(activar.id, 'Activa', true)} cerrar={() => setActivar(null)} />}
     </>
   )
 }

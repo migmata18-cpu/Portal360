@@ -122,6 +122,13 @@ export interface Configuracion {
     /** Correcciones máximas para obtener Onboarding Estrella. */
     maxCorrecciones: number
   }
+  bonos: {
+    /**
+     * Exige siempre que apruebe una persona distinta de quien calculó.
+     * Si está desactivado, se exige solo cuando hay más de una persona activa en RR. HH.
+     */
+    separacionEstricta: boolean
+  }
 }
 
 /**
@@ -153,6 +160,12 @@ export interface Datos {
   objetivos: Objetivo[]
   ciclos: Ciclo[]
   evaluaciones: Evaluacion[]
+  /** Planes de bonos: RR. HH. ve todos; cada persona, los que le aplican. */
+  planes: PlanBono[]
+  bonos: Bono[]
+  tasas: Tasa[]
+  verificaciones: Verificacion[]
+  distinciones: Distincion[]
   incidencias: Incidencia[]
   soportes: Soporte[]
   ausencias: Ausencia[]
@@ -447,4 +460,185 @@ export interface Borrador {
   fortalezas: string
   mejoras: string
   observaciones: string
+}
+
+/* ---------- Bonos y reconocimientos (fase 2F) ---------- */
+
+export type CategoriaReconocimiento = 'Ordinario' | 'Inducción' | 'Objetivos' | 'Trabajo en equipo' | 'Calidad'
+export type EstadoDistincion = 'Propuesto' | 'Validado' | 'Rechazado' | 'Anulado'
+
+/** Reconocimiento propuesto por un supervisor o registrado por RR. HH. */
+export interface Distincion {
+  id: string
+  empleadoId: string
+  categoria: Exclude<CategoriaReconocimiento, 'Inducción'>
+  titulo: string
+  motivo: string
+  /** Fecha del hecho reconocido. */
+  fecha: string
+  /** Período (AAAA-MM) al que corresponde. */
+  periodo: string
+  evidencia?: Archivo
+  propuestoPor: string
+  propuestoEn: string
+  estado: EstadoDistincion
+  revisadoPor?: string
+  revisadoEn?: string
+  justificacion?: string
+  historial: Evento[]
+}
+
+export type TipoVariable = 'Desempeño' | 'Objetivos individuales' | 'Objetivos departamentales' | 'Reconocimientos ordinarios' | 'Reconocimientos de inducción' | 'Puntualidad'
+
+export interface VariablePlan {
+  id: string
+  tipo: TipoVariable
+  peso: number
+  /** Reconocimientos: cantidad que equivale al 100 %. Puntualidad: retardos tolerados. */
+  meta: number | null
+}
+
+export type TipoCondicion = 'Puntuación mínima' | 'Objetivos cumplidos (%)' | 'Reconocimientos mínimos' | 'Evaluación validada' | 'Evidencias presentadas' | 'Condición específica'
+
+export interface CondicionPlan {
+  id: string
+  tipo: TipoCondicion
+  valor: number | null
+  descripcion: string
+}
+
+export type Modalidad = 'Proporcional' | 'Monto fijo' | 'Escala'
+export interface Tramo { desde: number; porcentaje: number }
+export type Moneda = 'USD' | 'Bs.'
+export type Redondeo = 'Centavo' | 'Unidad' | 'Decena'
+export type ModoRedondeo = 'Hacia abajo' | 'Al más cercano'
+
+export interface PlanBono {
+  id: string
+  nombre: string
+  descripcion: string
+  alcance: AlcanceMatriz
+  departamento: Departamento | null
+  cargo: string | null
+  empleadoId: string | null
+  periodicidad: Periodicidad
+  vigenciaDesde: string
+  vigenciaHasta: string
+  montoMaximo: number
+  moneda: Moneda
+  variables: VariablePlan[]
+  condiciones: CondicionPlan[]
+  modalidad: Modalidad
+  /** Monto fijo: cumplimiento ponderado mínimo (%) para otorgar el monto máximo. */
+  metaFija: number | null
+  escala: Tramo[]
+  redondeo: Redondeo
+  modoRedondeo: ModoRedondeo
+  revisor: 'Recursos Humanos'
+  aprobador: 'Recursos Humanos (otra persona)'
+  estado: EstadoMatriz
+  version: number
+  actualizada: string
+}
+
+export type CopiaPlan = Omit<PlanBono, 'estado' | 'actualizada'>
+
+export interface Tasa {
+  id: string
+  /** Fecha desde la que rige. */
+  fecha: string
+  /** Bolívares por dólar, introducidos manualmente por RR. HH. */
+  valor: number
+  fuente: string
+  registradaPor: string
+  registradaEn: string
+}
+
+export type EstadoCondicion = 'Cumple' | 'No cumple' | 'Pendiente'
+
+export interface ResultadoVariable {
+  variableId: string
+  tipo: TipoVariable
+  peso: number
+  cumplimiento: number | null
+  aporte: number | null
+  detalle: string
+  elementos: string[]
+  excluidos: string[]
+}
+
+export interface ResultadoCondicion {
+  condicionId: string
+  tipo: TipoCondicion
+  descripcion: string
+  estado: EstadoCondicion
+  detalle: string
+}
+
+export type EstadoEstimacion = 'Pendiente de datos' | 'No elegible' | 'Elegible'
+
+export interface Calculo {
+  modo: 'Estimación' | 'Definitivo'
+  provisional: boolean
+  estado: EstadoEstimacion
+  faltantes: string[]
+  variables: ResultadoVariable[]
+  condiciones: ResultadoCondicion[]
+  cumplimiento: number | null
+  /** Porcentaje del monto máximo según la modalidad. */
+  porcentaje: number | null
+  monto: number | null
+  montoUsd: number | null
+  montoBs: number | null
+  formula: string[]
+}
+
+export type EstadoBono = EstadoEstimacion | 'Calculado' | 'En revisión' | 'Aprobado' | 'Rechazado' | 'Anulado' | 'Pago registrado'
+
+/** Cálculo definitivo: conserva una copia congelada del plan, la tasa y el desglose. */
+export interface Bono {
+  id: string
+  planId: string
+  cicloId: string
+  empleadoId: string
+  plan: CopiaPlan
+  calculo: Calculo
+  tasa: Tasa | null
+  estado: EstadoBono
+  calculadoPor: string
+  calculadoEn: string
+  revisadoPor?: string
+  revisadoEn?: string
+  aprobadoPor?: string
+  aprobadoEn?: string
+  pago?: { fecha: string; referencia: string; actorId: string }
+  anulado?: { fecha: string; actorId: string; motivo: string }
+  reemplazaA?: string
+  /** Objetivos y reconocimientos usados: no pueden alimentar otro bono del mismo período. */
+  usos: string[]
+  /** El supervisor ve el estado de su equipo, nunca los montos. */
+  montosOcultos?: boolean
+  historial: Evento[]
+}
+
+/** Verificación manual de una condición específica, hecha por RR. HH. */
+export interface Verificacion {
+  id: string
+  planId: string
+  condicionId: string
+  empleadoId: string
+  cicloId: string
+  cumple: boolean
+  nota: string
+  actorId: string
+  fecha: string
+}
+
+export interface NuevaDistincion {
+  empleadoId: string
+  categoria: Distincion['categoria']
+  titulo: string
+  motivo: string
+  fecha: string
+  evidencia: Archivo | null
 }

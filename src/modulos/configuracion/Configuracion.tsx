@@ -39,7 +39,7 @@ export function Configuracion() {
 
   return (
     <form noValidate onSubmit={guardar} className="pila">
-      <Encabezado titulo="Configuración" texto="Permisos, calendario laboral, cobertura, desempeño e inducción.">
+      <Encabezado titulo="Configuración" texto="Permisos, calendario, cobertura, desempeño, inducción y bonos.">
         <button className="boton" disabled={enviando}>Guardar configuración</button>
       </Encabezado>
       {errores.length > 0 && <ul className="alerta lista-errores" role="alert">{errores.map((e) => <li key={e}>{e}</li>)}</ul>}
@@ -129,6 +129,12 @@ export function Configuracion() {
           <Campo etiqueta="Correcciones máximas para Onboarding Estrella"><input type="number" min="0" max="10" value={c.induccion.maxCorrecciones} onChange={(e) => setC({ ...c, induccion: { maxCorrecciones: Number(e.target.value) } })} /></Campo>
         </div>
         <p className="suave pie-nota">Se aplica a los reconocimientos que se otorguen desde ahora; los ya registrados no cambian.</p>
+      </section>
+
+      <section className="tarjeta">
+        <h2>Bonos: separación de funciones</h2>
+        <label className="casilla"><input type="checkbox" checked={c.bonos.separacionEstricta} onChange={(e) => setC({ ...c, bonos: { separacionEstricta: e.target.checked } })} />Exigir siempre que apruebe una persona distinta de quien calculó y revisó</label>
+        <p className="suave pie-nota">Con más de una persona activa en RR. HH. esto se exige siempre. Hoy hay una sola: si lo activas, nadie podrá aprobar bonos hasta que exista otra. En ningún caso alguien aprueba su propio bono.</p>
       </section>
     </form>
   )

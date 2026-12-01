@@ -9,10 +9,12 @@ import {
 import {
   calcular, copiaDe, definitiva, matrizSugerida, transicionEvaluacion, validarCiclo, validarEnvio, validarMatriz, validarObjetivo, validarValores,
 } from '@/dominio/desempeno'
+import { calcularBono, contextoDe, copiaPlan, errorSeparacion, planAplica, tasaVigente, transicionBono, usosDe, validarPlanBono, validarTasa } from '@/dominio/bonos'
 import { datosVisibles, esGestor, validarSupervisor } from '@/dominio/permisos'
 import { validarPlan, validarSolicitud } from '@/dominio/solicitudes'
-import type { Borrador, Datos, Empleado, Evaluacion, Evento, RutaInduccion, Solicitud } from '@/tipos'
+import type { Bono, Borrador, Datos, Distincion, Empleado, Evaluacion, Evento, RutaInduccion, Solicitud } from '@/tipos'
 import { ahora, desdeHoy, hoy } from '@/utilidades/fechas'
+import { normalizar } from '@/utilidades/texto'
 import { ErrorPortal, type Repositorio } from './repositorio'
 
 export function crearRepositorioDemo(inicial: Datos = crearDatosDemo()): Repositorio {
@@ -90,6 +92,19 @@ export function crearRepositorioDemo(inicial: Datos = crearDatosDemo()): Reposit
   }
   const puedeGestionarObjetivo = (yo: Empleado, empleadoId: string | null) =>
     esGestor(yo) || (!!empleadoId && datos.empleados.find((e) => e.id === empleadoId)?.supervisorId === yo.id)
+
+  const bono = (id: string) => {
+    const b = datos.bonos.find((x) => x.id === id)
+    if (!b) throw new ErrorPortal('El bono no existe.')
+    return b
+  }
+  const anotarBono = (b: Bono, actorId: string, accion: string, detalle?: string) => {
+    b.historial = [...b.historial, { fecha: ahora(), actorId, accion, ...(detalle ? { detalle } : {}) }]
+  }
+  const anotarDistincion = (x: Distincion, actorId: string, accion: string, detalle?: string) => {
+    x.historial = [...x.historial, { fecha: ahora(), actorId, accion, ...(detalle ? { detalle } : {}) }]
+  }
+  const personasRRHH = () => datos.empleados.filter((e) => esGestor(e)).length
 
   const validarAdjunto = (archivo: { nombre: string; tamano: number; tipo: string } | null) => {
     const error = archivo && validarArchivo(archivo)
@@ -224,11 +239,13 @@ export function crearRepositorioDemo(inicial: Datos = crearDatosDemo()): Reposit
         : [...datos.matrices, { ...limpia, id: crypto.randomUUID(), version: 1 }]
     },
 
-    async cambiarEstadoMatriz(usuarioId, id, estado) {
+    async cambiarEstadoMatriz(usuarioId, id, estado, revisionConfirmada = false) {
       gestor(usuarioId)
       const m = datos.matrices.find((x) => x.id === id)
       if (!m) throw new ErrorPortal('La matriz no existe.')
       if (estado === 'Activa') {
+        // El filtro de palabras es solo una ayuda: activar exige una revisión humana.
+        if (!revisionConfirmada) throw new ErrorPortal('Confirma que revisaste que ningún indicador mide permisos, ausencias protegidas ni información sensible.')
         const errores = validarMatriz(m, true)
         if (errores.length) throw new ErrorPortal(`No se puede activar: ${errores[0]}`)
       }
@@ -407,6 +424,170 @@ export function crearRepositorioDemo(inicial: Datos = crearDatosDemo()): Reposit
       if (texto.trim().length < 5) throw new ErrorPortal('Escribe una respuesta de al menos 5 caracteres.')
       e.observacionesTrabajador = e.observacionesTrabajador.map((o, i) => (i === indice ? { ...o, respuesta: { fecha: ahora(), actorId: yo.id, texto: texto.trim() } } : o))
       anotarEv(e, yo.id, 'Respuesta de RR. HH. a la observación')
+    },
+
+    async guardarPlan(usuarioId, plan) {
+      gestor(usuarioId)
+      const actual = datos.planes.find((x) => x.id === plan.id)
+      if (actual?.estado === 'Archivada') throw new ErrorPortal('Un plan archivado no se edita: duplícalo para reutilizarlo.')
+      const errores = validarPlanBono(plan)
+      if (errores.length) throw new ErrorPortal(errores[0])
+      if (plan.alcance === 'Empleado') empleadoActivo(plan.empleadoId ?? '')
+      const limpio = structuredClone({
+        ...plan, nombre: plan.nombre.trim(), descripcion: plan.descripcion.trim(), actualizada: hoy(),
+        departamento: plan.alcance === 'Departamento' || plan.alcance === 'Cargo' ? plan.departamento : null,
+        cargo: plan.alcance === 'Cargo' ? plan.cargo?.trim() ?? null : null,
+        empleadoId: plan.alcance === 'Empleado' ? plan.empleadoId : null,
+        escala: [...plan.escala].sort((a, b) => b.desde - a.desde),
+      })
+      // Los bonos definitivos guardan su copia: editar el plan no cambia resultados históricos.
+      datos.planes = actual
+        ? datos.planes.map((x) => (x.id === plan.id ? { ...limpio, version: actual.version + 1 } : x))
+        : [...datos.planes, { ...limpio, id: crypto.randomUUID(), version: 1 }]
+    },
+
+    async cambiarEstadoPlan(usuarioId, id, estado, revisionConfirmada = false) {
+      gestor(usuarioId)
+      const p = datos.planes.find((x) => x.id === id)
+      if (!p) throw new ErrorPortal('El plan no existe.')
+      if (estado === 'Activa') {
+        if (!revisionConfirmada) throw new ErrorPortal('Confirma que revisaste que el plan no condiciona ni penaliza permisos, ausencias protegidas ni datos sensibles.')
+        const errores = validarPlanBono({ ...p, estado: 'Activa' }, true)
+        if (errores.length) throw new ErrorPortal(`No se puede activar: ${errores[0]}`)
+      }
+      datos.planes = datos.planes.map((x) => (x.id === id ? { ...x, estado, actualizada: hoy() } : x))
+    },
+
+    async registrarTasa(usuarioId, tasa) {
+      const yo = gestor(usuarioId)
+      const errores = validarTasa(tasa, hoy())
+      if (errores.length) throw new ErrorPortal(errores[0])
+      datos.tasas = [...datos.tasas, { ...tasa, fuente: tasa.fuente.trim(), id: crypto.randomUUID(), registradaPor: yo.id, registradaEn: ahora() }]
+    },
+
+    async verificarCondicion(usuarioId, v) {
+      const yo = gestor(usuarioId)
+      if (v.empleadoId === yo.id) throw new ErrorPortal('No puedes verificar condiciones de tu propio bono.')
+      const plan = datos.planes.find((x) => x.id === v.planId)
+      if (!plan?.condiciones.some((c) => c.id === v.condicionId && c.tipo === 'Condición específica')) throw new ErrorPortal('La condición no existe en el plan.')
+      empleadoActivo(v.empleadoId)
+      if (!datos.ciclos.some((c) => c.id === v.cicloId)) throw new ErrorPortal('El período no existe.')
+      if (v.nota.trim().length < 5) throw new ErrorPortal('Explica cómo verificaste la condición (al menos 5 caracteres).')
+      datos.verificaciones = [...datos.verificaciones, { ...v, nota: v.nota.trim(), id: crypto.randomUUID(), actorId: yo.id, fecha: ahora() }]
+    },
+
+    async calcularBonos(usuarioId, planId, cicloId, empleadoIds) {
+      const yo = gestor(usuarioId)
+      const plan = datos.planes.find((x) => x.id === planId)
+      if (plan?.estado !== 'Activa') throw new ErrorPortal('Selecciona un plan activo.')
+      const ciclo = datos.ciclos.find((c) => c.id === cicloId)
+      if (!ciclo) throw new ErrorPortal('Selecciona un período.')
+      if (!empleadoIds.length) throw new ErrorPortal('Selecciona al menos una persona.')
+      const tasa = tasaVigente(datos.tasas, hoy())
+      // Se valida todo antes de guardar: el cálculo es completo o no se hace.
+      const nuevos = [...new Set(empleadoIds)].map((id) => {
+        const e = empleadoActivo(id)
+        if (e.id === yo.id) throw new ErrorPortal('No puedes calcular tu propio bono.')
+        if (!planAplica(plan, e, ciclo)) throw new ErrorPortal(`El plan no aplica a ${e.nombre} en este período.`)
+        const previos = datos.bonos.filter((b) => b.planId === planId && b.cicloId === cicloId && b.empleadoId === id)
+        if (previos.some((b) => b.estado !== 'Anulado')) throw new ErrorPortal(`${e.nombre} ya tiene un cálculo definitivo de este plan en el período. Anúlalo con justificación para recalcular.`)
+        // El sistema calcula siempre el monto; nadie puede escribirlo.
+        const calculo = calcularBono(copiaPlan(plan), contextoDe(datos, e, ciclo, planId, hoy()), 'Definitivo')
+        if (calculo.estado === 'Pendiente de datos') throw new ErrorPortal(`Faltan datos para ${e.nombre}: ${calculo.faltantes[0]}`)
+        const anterior = previos.sort((a, b) => b.calculadoEn.localeCompare(a.calculadoEn))[0]
+        const b: Bono = {
+          id: crypto.randomUUID(), planId, cicloId, empleadoId: id, plan: copiaPlan(plan), calculo, tasa, usos: calculo.estado === 'Elegible' ? usosDe(calculo) : [],
+          estado: calculo.estado === 'Elegible' ? 'Calculado' : 'No elegible', calculadoPor: yo.id, calculadoEn: ahora(), historial: [],
+          ...(anterior ? { reemplazaA: anterior.id } : {}),
+        }
+        anotarBono(b, yo.id, 'Cálculo definitivo', `${calculo.estado}${calculo.monto !== null ? `: ${calculo.monto} ${plan.moneda}` : ''}${anterior ? ' (reemplaza un cálculo anulado)' : ''}`)
+        return b
+      })
+      datos.bonos = [...datos.bonos, ...nuevos]
+    },
+
+    async avanzarBono(usuarioId, id, accion, justificacion) {
+      const yo = gestor(usuarioId)
+      const b = bono(id)
+      const error = errorSeparacion(b, yo.id, accion, personasRRHH(), datos.configuracion.bonos.separacionEstricta)
+      if (error) throw new ErrorPortal(error)
+      const siguiente = transicionBono(b.estado, accion)
+      if (!siguiente) throw new ErrorPortal(`El bono está «${b.estado}» y no admite esa acción.`)
+      if (accion === 'rechazar' && justificacion.trim().length < 10) throw new ErrorPortal('Justifica el rechazo con al menos 10 caracteres.')
+      b.estado = siguiente
+      if (accion === 'revisar') Object.assign(b, { revisadoPor: yo.id, revisadoEn: ahora() })
+      if (accion === 'aprobar') Object.assign(b, { aprobadoPor: yo.id, aprobadoEn: ahora() })
+      const misma = accion === 'aprobar' && b.calculadoPor === yo.id ? 'La misma persona calculó y aprobó: solo hay una persona activa en RR. HH.' : ''
+      anotarBono(b, yo.id, { revisar: 'Enviado a aprobación', aprobar: 'Bono aprobado', rechazar: 'Bono rechazado' }[accion], [justificacion.trim(), misma].filter(Boolean).join(' ') || undefined)
+    },
+
+    async registrarPago(usuarioId, id, referencia, fecha) {
+      const yo = gestor(usuarioId)
+      const b = bono(id)
+      const error = errorSeparacion(b, yo.id, 'pagar', personasRRHH(), false)
+      if (error) throw new ErrorPortal(error)
+      if (!transicionBono(b.estado, 'pagar')) throw new ErrorPortal('Solo se registra el pago de un bono aprobado.')
+      if (referencia.trim().length < 4) throw new ErrorPortal('Indica la referencia del pago (al menos 4 caracteres).')
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || fecha > hoy()) throw new ErrorPortal('La fecha del pago no puede ser futura.')
+      b.estado = 'Pago registrado'
+      b.pago = { fecha, referencia: referencia.trim(), actorId: yo.id }
+      anotarBono(b, yo.id, 'Pago registrado', `Referencia ${referencia.trim()} (pago realizado fuera de Portal360)`)
+    },
+
+    async anularBono(usuarioId, id, motivo) {
+      const yo = gestor(usuarioId)
+      const b = bono(id)
+      const error = errorSeparacion(b, yo.id, 'anular', personasRRHH(), false)
+      if (error) throw new ErrorPortal(error)
+      if (!transicionBono(b.estado, 'anular')) throw new ErrorPortal(b.estado === 'Pago registrado' ? 'Un pago registrado no se anula aquí: registra la corrección fuera del motor.' : 'El bono ya está anulado.')
+      if (motivo.trim().length < 10) throw new ErrorPortal('Justifica la anulación con al menos 10 caracteres.')
+      b.anulado = { fecha: ahora(), actorId: yo.id, motivo: motivo.trim() }
+      b.estado = 'Anulado'
+      // Al anular, sus objetivos y reconocimientos quedan libres; el resultado histórico se conserva.
+      anotarBono(b, yo.id, 'Bono anulado', motivo.trim())
+    },
+
+    async proponerReconocimiento(usuarioId, d) {
+      const yo = actor(usuarioId)
+      const e = empleadoActivo(d.empleadoId)
+      if (e.id === yo.id) throw new ErrorPortal('No puedes proponerte un reconocimiento.')
+      const rrhh = esGestor(yo)
+      if (!rrhh && e.supervisorId !== yo.id) throw new ErrorPortal('Solo puedes proponer reconocimientos para tus reportes directos.')
+      if (!['Ordinario', 'Objetivos', 'Trabajo en equipo', 'Calidad'].includes(d.categoria)) throw new ErrorPortal('Selecciona una categoría válida.')
+      if (d.titulo.trim().length < 4) throw new ErrorPortal('Escribe un título de al menos 4 caracteres.')
+      if (d.motivo.trim().length < 10) throw new ErrorPortal('Describe el motivo con al menos 10 caracteres.')
+      if (!d.fecha || d.fecha > hoy() || d.fecha < desdeHoy(-365)) throw new ErrorPortal('La fecha debe estar dentro del último año y no ser futura.')
+      const evidencia = validarAdjunto(d.evidencia)
+      const repetido = datos.distinciones.some((x) => x.empleadoId === e.id && x.categoria === d.categoria && x.fecha === d.fecha
+        && normalizar(x.titulo) === normalizar(d.titulo) && (x.estado === 'Propuesto' || x.estado === 'Validado'))
+      if (repetido) throw new ErrorPortal('Ya existe un reconocimiento igual para esa persona y fecha.')
+      const x: Distincion = {
+        id: crypto.randomUUID(), empleadoId: e.id, categoria: d.categoria, titulo: d.titulo.trim(), motivo: d.motivo.trim(), fecha: d.fecha, periodo: d.fecha.slice(0, 7),
+        propuestoPor: yo.id, propuestoEn: ahora(), estado: rrhh ? 'Validado' : 'Propuesto', historial: [], ...(evidencia ? { evidencia } : {}),
+        ...(rrhh ? { revisadoPor: yo.id, revisadoEn: ahora() } : {}),
+      }
+      anotarDistincion(x, yo.id, rrhh ? 'Reconocimiento registrado por RR. HH.' : 'Reconocimiento propuesto')
+      datos.distinciones = [x, ...datos.distinciones]
+    },
+
+    async revisarReconocimiento(usuarioId, id, aprobar, justificacion) {
+      const yo = gestor(usuarioId)
+      const x = datos.distinciones.find((d) => d.id === id)
+      if (!x || x.estado !== 'Propuesto') throw new ErrorPortal('El reconocimiento no está pendiente de revisión.')
+      if (x.empleadoId === yo.id) throw new ErrorPortal('No puedes revisar tus propios reconocimientos.')
+      if (!aprobar && justificacion.trim().length < 10) throw new ErrorPortal('Justifica el rechazo con al menos 10 caracteres.')
+      Object.assign(x, { estado: aprobar ? 'Validado' : 'Rechazado', revisadoPor: yo.id, revisadoEn: ahora(), ...(justificacion.trim() ? { justificacion: justificacion.trim() } : {}) })
+      anotarDistincion(x, yo.id, aprobar ? 'Reconocimiento validado' : 'Reconocimiento rechazado', justificacion.trim() || undefined)
+    },
+
+    async anularDistincion(usuarioId, id, motivo) {
+      const yo = gestor(usuarioId)
+      const x = datos.distinciones.find((d) => d.id === id)
+      if (!x || x.estado !== 'Validado') throw new ErrorPortal('Solo se anulan reconocimientos validados.')
+      if (x.empleadoId === yo.id) throw new ErrorPortal('No puedes anular tus propios reconocimientos.')
+      if (motivo.trim().length < 10) throw new ErrorPortal('Justifica la anulación con al menos 10 caracteres.')
+      Object.assign(x, { estado: 'Anulado', justificacion: motivo.trim() })
+      anotarDistincion(x, yo.id, 'Reconocimiento anulado', motivo.trim())
     },
 
     async guardarAvatar(usuarioId, avatar) {

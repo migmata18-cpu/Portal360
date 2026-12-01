@@ -149,9 +149,10 @@ describe('evaluaciones: asignación y matrices', () => {
     const d = await r.cargar('e1')
     const lider = d.matrices.find((x) => x.id === 'm-lider')!
     await expect(r.guardarMatriz('e6', lider)).rejects.toThrow(/Recursos Humanos/)
-    await expect(r.cambiarEstadoMatriz('e1', 'm-lider', 'Activa')).rejects.toThrow(/No se puede activar: Las ponderaciones/)
+    await expect(r.cambiarEstadoMatriz('e1', 'm-lider', 'Activa')).rejects.toThrow(/Confirma que revisaste/)
+    await expect(r.cambiarEstadoMatriz('e1', 'm-lider', 'Activa', true)).rejects.toThrow(/No se puede activar: Las ponderaciones/)
     await r.guardarMatriz('e1', { ...lider, indicadores: lider.indicadores.map((i, k) => (k === 0 ? { ...i, peso: 50 } : i)) })
-    await r.cambiarEstadoMatriz('e1', 'm-lider', 'Activa')
+    await r.cambiarEstadoMatriz('e1', 'm-lider', 'Activa', true)
     await r.cambiarEstadoMatriz('e1', 'm-lider', 'Archivada')
     await expect(r.guardarMatriz('e1', { ...lider, estado: 'Archivada' })).rejects.toThrow(/archivada no se edita/)
     await r.guardarMatriz('e1', { ...lider, id: '', nombre: 'Liderazgo (copia)', estado: 'Borrador' })

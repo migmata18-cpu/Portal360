@@ -91,11 +91,12 @@ export function ciclosDemo(): Ciclo[] {
 
 export function objetivosDemo(ciclos: Ciclo[]): Objetivo[] {
   const cierre = ciclos.find((c) => c.id === 'c-mes')!.cierre
+  const trimestre = ciclos.find((c) => c.id === 'c-trimestre')!.cierre
   return [
     objetivo('o1', 'Resolver tickets de soporte', 'Tickets cerrados y confirmados por el usuario durante el ciclo.', individual('e2'), 'tickets', 40, M, 18, cierre, 'e6', [18, 'Buen ritmo para su primera semana.', 'e6', -2]),
     objetivo('o2', 'Obtener la certificación ITIL Foundation', 'Certificación en gestión de servicios de TI.', individual('e2'), 'certificación', 1, M, 0, desdeHoy(60), 'e1'),
     objetivo('o3', 'Tiempo medio de primera respuesta', 'Promedio de horas hasta la primera respuesta a un ticket.', { alcance: 'Cargo', empleadoId: null, cargo: 'Analista de soporte', departamento: null }, 'horas', 4, m, 5, desdeHoy(20), 'e1', [5, 'Aún por encima de la meta; mejorará con la base de conocimiento.', 'e1', -3]),
-    objetivo('o4', 'Disponibilidad de los sistemas', 'Tiempo de servicio de los sistemas internos.', { alcance: 'Departamento', empleadoId: null, cargo: null, departamento: 'Tecnología' }, '%', 99.5, M, 99.7, cierre, 'e1', [99.7, 'Sin caídas relevantes en el período.', 'e1', -1]),
+    objetivo('o4', 'Disponibilidad de los sistemas', 'Tiempo de servicio de los sistemas internos.', { alcance: 'Departamento', empleadoId: null, cargo: null, departamento: 'Tecnología' }, '%', 99.5, M, 99.7, sumarDias(trimestre, -5), 'e1', [99.7, 'Sin caídas relevantes en el período.', 'e1', -25]),
     objetivo('o5', 'Publicar los módulos del portal de clientes', 'Módulos en producción y aprobados por el área comercial.', individual('e11'), 'módulos', 4, M, 4, cierre, 'e6', [4, 'Los cuatro módulos están en producción.', 'e6', -4]),
     objetivo('o6', 'Captar clientes nuevos', 'Clientes con primera compra en el ciclo.', individual('e3'), 'clientes', 10, M, 4, cierre, 'e10', [4, 'Avance adecuado para el inicio del ciclo.', 'e10', -2]),
     objetivo('o7', 'Despachos a tiempo', 'Pedidos despachados en la fecha comprometida.', individual('e5'), '%', 95, M, 91, desdeHoy(-5), 'e8', [91, 'Retrasos por falta de transporte de un proveedor.', 'e8', -6]),

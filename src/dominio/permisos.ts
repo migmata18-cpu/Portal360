@@ -1,6 +1,7 @@
 // Reglas de acceso por rol. Reflejan las políticas RLS previstas para Supabase.
 import { categoriaDe } from '@/datos/catalogos'
-import type { Ausencia, Datos, Departamento, Empleado, Evaluacion, Rol, RutaInduccion, Solicitud } from '@/tipos'
+import type { Ausencia, Bono, Datos, Departamento, Empleado, Evaluacion, Rol, RutaInduccion, Solicitud } from '@/tipos'
+import { planAplica } from './bonos'
 import { aplicaA, definitiva } from './desempeno'
 
 export const NOMBRE_ROL: Record<Rol, string> = {
@@ -80,6 +81,15 @@ function evaluacionPropia(e: Evaluacion): Evaluacion {
   }
 }
 
+/** El supervisor ve en qué estado está el bono de su equipo, pero nunca montos ni planes con montos. */
+function bonoSinMontos(b: Bono): Bono {
+  return {
+    ...b, montosOcultos: true, tasa: null, plan: { ...b.plan, montoMaximo: 0, escala: [] },
+    calculo: { ...b.calculo, monto: null, montoUsd: null, montoBs: null, porcentaje: null, formula: [] },
+    historial: b.historial.map((h) => ({ ...h, detalle: undefined })),
+  }
+}
+
 /**
  * Filtra los datos que una persona puede ver, como lo hará RLS:
  * - RR. HH. ve todo.
@@ -90,7 +100,7 @@ function evaluacionPropia(e: Evaluacion): Evaluacion {
  */
 export function datosVisibles(datos: Datos, usuarioId: string): Datos {
   const usuario = datos.empleados.find((e) => e.id === usuarioId)
-  const vacio = { solicitudes: [], inducciones: [], plantillas: [], reconocimientos: [], matrices: [], objetivos: [], ciclos: [], evaluaciones: [], incidencias: [], soportes: [], ausencias: [], plantilla: {} }
+  const vacio = { solicitudes: [], inducciones: [], plantillas: [], reconocimientos: [], matrices: [], objetivos: [], ciclos: [], evaluaciones: [], planes: [], bonos: [], verificaciones: [], distinciones: [], incidencias: [], soportes: [], ausencias: [], plantilla: {} }
   if (!usuario?.activo) return { ...datos, ...vacio, empleados: usuario ? [usuario] : [] }
 
   const deptoDe = new Map(datos.empleados.map((e) => [e.id, e.departamento]))
@@ -131,6 +141,11 @@ export function datosVisibles(datos: Datos, usuarioId: string): Datos {
     objetivos: datos.objetivos.filter((o) => datos.empleados.some((e) => conEquipo.has(e.id) && aplicaA(o, e))),
     evaluaciones: datos.evaluaciones.filter((e) => conEquipo.has(e.empleadoId))
       .map((e) => (e.empleadoId === usuario.id ? evaluacionPropia(e) : e)),
+    // Bonos: cada persona ve los planes que le aplican y sus propios montos; del equipo, solo el estado.
+    planes: datos.planes.filter((p) => planAplica(p, usuario)),
+    bonos: datos.bonos.filter((b) => conEquipo.has(b.empleadoId)).map((b) => (b.empleadoId === usuario.id ? b : bonoSinMontos(b))),
+    verificaciones: datos.verificaciones.filter((v) => v.empleadoId === usuario.id),
+    distinciones: datos.distinciones.filter((x) => (x.empleadoId === usuario.id && x.estado === 'Validado') || (equipo.has(x.empleadoId) && (x.estado === 'Validado' || x.propuestoPor === usuario.id))),
     incidencias: datos.incidencias.filter(propio),
     soportes: datos.soportes.filter(propio),
     ausencias,

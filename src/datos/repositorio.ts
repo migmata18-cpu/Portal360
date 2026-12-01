@@ -1,10 +1,14 @@
 import type { DatosSolicitud } from '@/dominio/solicitudes'
 import type {
   AccionRevision, Archivo, Atribuible, Avatar, Borrador, CambiosEmpleado, Ciclo, Configuracion, Datos, Matriz, NuevaIncidencia, NuevaRuta, Objetivo,
-  Periodo, PlantillaInduccion,
+  NuevaDistincion, Periodo, PlanBono, PlantillaInduccion, Tasa, Verificacion,
 } from '@/tipos'
 
 export type NuevoCiclo = Pick<Ciclo, 'nombre' | 'periodicidad' | 'inicio' | 'cierre'>
+
+export type NuevaTasa = Pick<Tasa, 'fecha' | 'valor' | 'fuente'>
+export type NuevaVerificacion = Pick<Verificacion, 'planId' | 'condicionId' | 'empleadoId' | 'cicloId' | 'cumple' | 'nota'>
+export type AccionAprobacion = 'revisar' | 'aprobar' | 'rechazar'
 
 export interface Entrega { nota: string; archivo: Archivo | null }
 export interface NuevaObservacion { texto: string; conformidad: boolean; archivo: Archivo | null }
@@ -35,7 +39,8 @@ export interface Repositorio {
   extenderPlazo(usuarioId: string, rutaId: string, extension: NuevaExtension): Promise<void>
   anularReconocimiento(usuarioId: string, id: string, motivo: string): Promise<void>
   guardarMatriz(usuarioId: string, matriz: Matriz): Promise<void>
-  cambiarEstadoMatriz(usuarioId: string, id: string, estado: Matriz['estado']): Promise<void>
+  /** Activar exige confirmar que se revisó a mano que ningún indicador mide información sensible. */
+  cambiarEstadoMatriz(usuarioId: string, id: string, estado: Matriz['estado'], revisionConfirmada?: boolean): Promise<void>
   guardarObjetivo(usuarioId: string, objetivo: Objetivo): Promise<void>
   registrarAvance(usuarioId: string, objetivoId: string, valor: number, observacion: string): Promise<void>
   presentarEvidencia(usuarioId: string, objetivoId: string, archivo: Archivo, nota: string): Promise<void>
@@ -49,5 +54,16 @@ export interface Repositorio {
   cerrarEvaluacion(usuarioId: string, id: string): Promise<void>
   observarEvaluacion(usuarioId: string, id: string, texto: string): Promise<void>
   responderObservacion(usuarioId: string, id: string, indice: number, texto: string): Promise<void>
+  guardarPlan(usuarioId: string, plan: PlanBono): Promise<void>
+  cambiarEstadoPlan(usuarioId: string, id: string, estado: PlanBono['estado'], revisionConfirmada?: boolean): Promise<void>
+  registrarTasa(usuarioId: string, tasa: NuevaTasa): Promise<void>
+  verificarCondicion(usuarioId: string, verificacion: NuevaVerificacion): Promise<void>
+  calcularBonos(usuarioId: string, planId: string, cicloId: string, empleadoIds: string[]): Promise<void>
+  avanzarBono(usuarioId: string, id: string, accion: AccionAprobacion, justificacion: string): Promise<void>
+  registrarPago(usuarioId: string, id: string, referencia: string, fecha: string): Promise<void>
+  anularBono(usuarioId: string, id: string, motivo: string): Promise<void>
+  proponerReconocimiento(usuarioId: string, datos: NuevaDistincion): Promise<void>
+  revisarReconocimiento(usuarioId: string, id: string, aprobar: boolean, justificacion: string): Promise<void>
+  anularDistincion(usuarioId: string, id: string, motivo: string): Promise<void>
   registrarIncidencia(usuarioId: string, incidencia: NuevaIncidencia): Promise<void>
 }

@@ -512,3 +512,38 @@ dialog.ancho { width: min(980px, calc(100vw - 32px)); }
 }
 .promedio-depto { font-size: 1.3rem; font-weight: 700; }
 .promedio-depto small { display: inline; font-size: 0.8rem; font-weight: 500; }
+
+/* Fase 2F: bonos y reconocimientos */
+.aviso-incentivos { align-items: flex-start; margin-bottom: 16px; }
+.aviso-incentivos svg { margin-top: 2px; flex: none; }
+.tasa { display: flex; align-items: center; gap: 12px; }
+.tasa svg { color: var(--enlace); flex: none; }
+.montos { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.9rem; }
+.desglose { display: grid; gap: 12px; }
+.desglose .cifras dd { font-size: 1.15rem; }
+.desglose .cifras dd.unidad { font-size: 0.95rem; }
+.desglose .progreso { display: grid; grid-template-columns: minmax(60px, 1fr) auto; align-items: center; gap: 8px; }
+.formula { display: grid; gap: 6px; margin: 0; padding-left: 20px; font-size: 0.92rem; }
+.excluidos { color: #7a4b00; }
+.insignias { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.insignias li { display: grid; justify-items: center; gap: 6px; padding: 16px 10px; border: 1px solid var(--borde); border-radius: var(--radio); text-align: center; }
+.insignias li.obtenida { border-color: #9fd3b4; background: #f4fbf6; }
+.insignias li.obtenida .logro-icono { background: var(--marino); color: #f5c451; }
+.plan-billetera { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--borde); border-radius: var(--radio); }
+.plan-billetera h3 { margin: 0; font-size: 1rem; }
+.metas { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.metas li { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(80px, 2fr) 64px; align-items: center; gap: 10px; font-size: 0.9rem; }
+.metas li strong { text-align: right; }
+.condiciones { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 0; list-style: none; font-size: 0.88rem; }
+.estado-bono { display: inline-grid; gap: 2px; }
+.fila-editor { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; gap: 10px; padding: 10px; border-radius: 8px; background: var(--fondo); }
+.simulador { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.casilla.confirmacion { align-items: flex-start; }
+@media (max-width: 720px) {
+  .insignias { grid-template-columns: minmax(0, 1fr); }
+  .metas li { grid-template-columns: minmax(0, 1fr) 56px; }
+  .metas li .barra, .metas li > small { grid-column: 1 / -1; grid-row: 2; }
+  .fila-editor { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 1279px) { .ficha-bono { grid-template-columns: minmax(0, 1fr); } }
+.pendientes svg { flex: none; margin-top: 2px; color: var(--enlace); }

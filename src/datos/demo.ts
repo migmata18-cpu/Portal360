@@ -8,6 +8,7 @@ import type {
 } from '@/tipos'
 import { desdeHoy, sumarDias } from '@/utilidades/fechas'
 import { normalizar } from '@/utilidades/texto'
+import { bonosDemo, distincionesDemo, planesDemo } from './bonosDemo'
 import { ciclosDemo, evaluacionesDemo, matricesDemo, objetivosDemo } from './desempenoDemo'
 
 export const CUENTAS_DEMO = [
@@ -153,7 +154,7 @@ export function crearDatosDemo(): Datos {
     if (d.revisadoEn) s.historial.push({ fecha: d.revisadoEn, actorId: 'e1', accion: `Soporte ${d.estado.toLowerCase()}`, ...(d.observacion ? { detalle: d.observacion } : {}) })
   }
 
-  return {
+  const datos: Datos = {
     empleados: [
       emp('e1', 'Valeria Rojas', 'valeria.rojas', 'Gerente de RR. HH.', 'Recursos Humanos', 'admin', null, 1600, 18),
       { ...emp('e2', 'Luis Fernández', 'luis.fernandez', 'Analista de soporte', 'Tecnología', 'trabajador', 'e6', 9, 15), avatar: { color: 0, estilo: 1 } },
@@ -175,6 +176,11 @@ export function crearDatosDemo(): Datos {
     objetivos: objetivosDemo(ciclos),
     ciclos,
     evaluaciones: evaluacionesDemo(matrices, ciclos, configuracion.desempeno.categorias),
+    planes: planesDemo(),
+    bonos: [],
+    tasas: [], // sin tasas inventadas: RR. HH. registra la tasa BCV con su fuente
+    verificaciones: [],
+    distinciones: distincionesDemo(ciclos.find((c) => c.id === 'c-trimestre')!),
     incidencias: [
       { id: 'i1', empleadoId: 'e2', tipo: 'Reconocimiento', fecha: desdeHoy(-2), descripcion: 'Excelente disposición durante su primera semana.' },
       { id: 'i2', empleadoId: 'e11', tipo: 'Retardo', fecha: desdeHoy(-3), descripcion: 'Llegada 25 minutos después de la hora establecida.' },
@@ -188,5 +194,7 @@ export function crearDatosDemo(): Datos {
     plantilla: {},
     configuracion,
   }
+  datos.bonos = bonosDemo(datos)
+  return datos
 }
 

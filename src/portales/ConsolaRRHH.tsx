@@ -1,4 +1,4 @@
-import { CalendarDays, CalendarRange, ClipboardCheck, FileCheck2, FileClock, Gauge, LayoutDashboard, Menu, Orbit, Settings, UserRound, Users, X } from 'lucide-react'
+import { Award, CalendarDays, CalendarRange, ClipboardCheck, FileCheck2, FileClock, Gauge, LayoutDashboard, Menu, Orbit, Settings, UserRound, Users, X } from 'lucide-react'
 import { Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { Cargando, Persona } from '@/componentes/Basicos'
@@ -14,6 +14,7 @@ const ENLACES = [
   { ruta: '/rrhh/documentos', texto: 'Documentos', icono: FileCheck2 },
   { ruta: '/rrhh/induccion', texto: 'Inducción', icono: ClipboardCheck },
   { ruta: '/rrhh/desempeno', texto: 'Desempeño', icono: Gauge },
+  { ruta: '/rrhh/bonos', texto: 'Bonos y reconocimientos', icono: Award },
   { ruta: '/rrhh/incidencias', texto: 'Incidencias', icono: FileClock },
   { ruta: '/rrhh/configuracion', texto: 'Configuración', icono: Settings },
 ]

@@ -25,6 +25,7 @@ export function crearConfiguracion(anio = new Date().getFullYear()): Configuraci
     umbrales: Object.fromEntries(DEPARTAMENTOS.map((d) => [d, { atencion: 70, critica: 50 }])) as Configuracion['umbrales'],
     desempeno: { categorias: structuredClone(CATEGORIAS_PREDETERMINADAS), umbralBono: 75 },
     induccion: { maxCorrecciones: 1 },
+    bonos: { separacionEstricta: false },
   }
 }
 
