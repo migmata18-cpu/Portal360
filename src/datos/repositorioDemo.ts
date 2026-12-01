@@ -11,8 +11,9 @@ import {
 } from '@/dominio/desempeno'
 import { calcularBono, contextoDe, copiaPlan, errorSeparacion, periodosDe, planAplica, tasaVigente, transicionBono, usosDe, validarPlanBono, validarTasa } from '@/dominio/bonos'
 import { datosVisibles, esGestor, validarSupervisor } from '@/dominio/permisos'
+import { calcularVacaciones, calendarioDe, condicionesEn, saldosVacacionales } from '@/dominio/vacaciones'
 import { validarPlan, validarSolicitud } from '@/dominio/solicitudes'
-import type { Bono, Borrador, Datos, Distincion, Empleado, Evaluacion, Evento, RutaInduccion, Solicitud } from '@/tipos'
+import type { Bono, Borrador, Compensacion, Datos, Distincion, Empleado, Evaluacion, Evento, RutaInduccion, Solicitud } from '@/tipos'
 import { ahora, desdeHoy, hoy } from '@/utilidades/fechas'
 import { normalizar } from '@/utilidades/texto'
 import { ErrorPortal, type Repositorio } from './repositorio'
@@ -105,6 +106,18 @@ export function crearRepositorioDemo(inicial: Datos = crearDatosDemo()): Reposit
     x.historial = [...x.historial, { fecha: ahora(), actorId, accion, ...(detalle ? { detalle } : {}) }]
   }
   const personasRRHH = () => datos.empleados.filter((e) => esGestor(e)).length
+
+  const compensacionDe = (empleadoId: string): Compensacion => {
+    let c = datos.compensaciones.find((x) => x.empleadoId === empleadoId)
+    if (!c) { c = { empleadoId, condiciones: [], salarios: [], ajustesSaldo: [] }; datos.compensaciones = [...datos.compensaciones, c] }
+    return c
+  }
+  /** Nadie gestiona su propia compensación ni sus propias vacaciones desde RR. HH. */
+  const gestorDeOtro = (usuarioId: string, empleadoId: string) => {
+    const yo = gestor(usuarioId)
+    if (yo.id === empleadoId) throw new ErrorPortal('No puedes gestionar tu propia compensación ni tus propias vacaciones.')
+    return yo
+  }
 
   const validarAdjunto = (archivo: { nombre: string; tamano: number; tipo: string } | null) => {
     const error = archivo && validarArchivo(archivo)
@@ -607,6 +620,83 @@ export function crearRepositorioDemo(inicial: Datos = crearDatosDemo()): Reposit
       if (motivo.trim().length < 10) throw new ErrorPortal('Justifica la anulación con al menos 10 caracteres.')
       Object.assign(x, { estado: 'Anulado', justificacion: motivo.trim() })
       anotarDistincion(x, yo.id, 'Reconocimiento anulado', motivo.trim())
+    },
+
+    async guardarCondiciones(usuarioId, empleadoId, c) {
+      const yo = gestorDeOtro(usuarioId, empleadoId)
+      empleadoActivo(empleadoId)
+      const entero = (n: number) => Number.isInteger(n) && n >= 0 && n <= 30
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(c.vigenteDesde)) throw new ErrorPortal('Indica la fecha de vigencia.')
+      if (!['Salario fijo mensual', 'Comisión', 'Unidad de obra', 'Pieza', 'Destajo'].includes(c.modalidad)) throw new ErrorPortal('Selecciona una modalidad salarial válida.')
+      if (!entero(c.diasAdicionalesVacaciones) || !entero(c.diasAdicionalesBono)) throw new ErrorPortal('Los días adicionales deben ser enteros entre 0 y 30: un convenio no puede reducir los mínimos legales.')
+      for (const m of [c.alimentacionMensual, c.comidaAlojamientoMensual]) if (m !== null && !(Number.isFinite(m) && m >= 0)) throw new ErrorPortal('Los montos de beneficios no pueden ser negativos.')
+      const comp = compensacionDe(empleadoId)
+      // Cada cambio se agrega con su fecha de vigencia: el historial se conserva.
+      comp.condiciones = [...comp.condiciones, { ...c, convenio: c.convenio.trim(), registradoPor: yo.id, registradoEn: ahora() }]
+    },
+
+    async registrarSalario(usuarioId, empleadoId, mes, monto, nota) {
+      const yo = gestorDeOtro(usuarioId, empleadoId)
+      empleadoActivo(empleadoId)
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes) || mes > hoy().slice(0, 7)) throw new ErrorPortal('Indica un mes válido que no sea futuro.')
+      if (!Number.isFinite(monto) || monto <= 0 || monto > 1e10) throw new ErrorPortal('El salario normal debe ser un número mayor que 0.')
+      const comp = compensacionDe(empleadoId)
+      const corrige = comp.salarios.some((x) => x.mes === mes)
+      if (corrige && nota.trim().length < 10) throw new ErrorPortal('Para corregir un mes ya registrado, explica el motivo (al menos 10 caracteres).')
+      comp.salarios = [...comp.salarios, { mes, monto, registradoPor: yo.id, registradoEn: ahora(), nota: nota.trim() || 'Registro inicial' }]
+    },
+
+    async registrarPostergacion(usuarioId, x) {
+      const yo = gestorDeOtro(usuarioId, x.empleadoId)
+      const e = empleadoActivo(x.empleadoId)
+      if (!x.solicitadaPorTrabajador) throw new ErrorPortal('La acumulación o postergación procede a solicitud del trabajador (art. 199).')
+      if (x.justificacion.trim().length < 10) throw new ErrorPortal('Justifica la solicitud con al menos 10 caracteres.')
+      const s = saldosVacacionales(e, datos.solicitudes, datos.postergaciones, datos.compensaciones.find((c) => c.empleadoId === e.id), datos.configuracion.vacaciones, calendarioDe(datos.configuracion), hoy())
+      const per = s.periodos.find((p) => p.numero === x.periodo)
+      if (!per) throw new ErrorPortal('El período aún no se ha causado.')
+      if (per.pendientes <= 0) throw new ErrorPortal('El período no tiene días pendientes.')
+      if (per.postergado) throw new ErrorPortal('El período ya está postergado.')
+      const acumulados = s.periodos.filter((p) => p.pendientes > 0).length
+      if (acumulados > datos.configuracion.vacaciones.maximoAcumulados) throw new ErrorPortal('Ya hay más períodos pendientes de los que la ley permite acumular (art. 199).')
+      datos.postergaciones = [...datos.postergaciones, { ...x, justificacion: x.justificacion.trim(), id: crypto.randomUUID(), fecha: ahora(), registradaPor: yo.id }]
+    },
+
+    async guardarEstimacion(usuarioId, entrada) {
+      const yo = gestorDeOtro(usuarioId, entrada.empleadoId)
+      const e = empleadoActivo(entrada.empleadoId)
+      // El bono vacacional se paga una vez por período: no puede repetirse en otra estimación vigente.
+      const bonoYaIncluido = datos.estimaciones.some((x) => x.estado === 'Revisada' && x.entrada.empleadoId === e.id && x.entrada.periodo === entrada.periodo && x.entrada.incluyeBono)
+      if (entrada.incluyeBono && bonoYaIncluido) throw new ErrorPortal(`El bono vacacional del período ${entrada.periodo} ya está incluido en otra estimación revisada: se paga una sola vez.`)
+      const comp = datos.compensaciones.find((c) => c.empleadoId === e.id)
+      const calculo = calcularVacaciones(entrada, { empleado: e, compensacion: comp, parametros: datos.configuracion.vacaciones, calendario: calendarioDe(datos.configuracion), tasas: datos.tasas, hoy: hoy(), bonoYaIncluido })
+      if (calculo.estado !== 'Calculado') throw new ErrorPortal(`Pendiente de información: ${calculo.faltantes[0]}`)
+      const rango = [entrada.inicio, calculo.disfrute!.reintegro]
+      datos.estimaciones = [{
+        id: crypto.randomUUID(), entrada: structuredClone(entrada), calculo, parametros: structuredClone(datos.configuracion.vacaciones),
+        calendario: { diasLaborables: [...datos.configuracion.diasLaborables], feriados: datos.configuracion.feriados.filter((f) => f.fecha >= rango[0] && f.fecha <= rango[1]) },
+        condiciones: structuredClone(condicionesEn(comp, entrada.inicio)), tasa: tasaVigente(datos.tasas, hoy()), creadaPor: yo.id, creadaEn: ahora(), estado: 'Revisada',
+      }, ...datos.estimaciones]
+    },
+
+    async anularEstimacion(usuarioId, id, motivo) {
+      const yo = gestor(usuarioId)
+      const x = datos.estimaciones.find((y) => y.id === id)
+      if (!x || x.estado !== 'Revisada') throw new ErrorPortal('La estimación no existe o ya fue anulada.')
+      if (x.entrada.empleadoId === yo.id) throw new ErrorPortal('No puedes gestionar tu propia compensación ni tus propias vacaciones.')
+      if (motivo.trim().length < 10) throw new ErrorPortal('Justifica la anulación con al menos 10 caracteres.')
+      datos.estimaciones = datos.estimaciones.map((y) => (y.id === id ? { ...y, estado: 'Anulada', anulada: { fecha: ahora(), actorId: yo.id, motivo: motivo.trim() } } : y))
+    },
+
+    async conciliarSaldo(usuarioId, empleadoId, motivo) {
+      const yo = gestorDeOtro(usuarioId, empleadoId)
+      const e = empleadoActivo(empleadoId)
+      if (motivo.trim().length < 10) throw new ErrorPortal('Justifica la conciliación con al menos 10 caracteres.')
+      const comp = compensacionDe(e.id)
+      const s = saldosVacacionales(e, datos.solicitudes, datos.postergaciones, comp, datos.configuracion.vacaciones, calendarioDe(datos.configuracion), hoy())
+      if (s.disponibles === e.diasVacaciones) throw new ErrorPortal('El saldo registrado ya coincide con el calculado.')
+      // El saldo operativo pasa a ser el calculado por períodos; queda constancia del valor anterior.
+      comp.ajustesSaldo = [...comp.ajustesSaldo, { fecha: ahora(), actorId: yo.id, anterior: e.diasVacaciones, nuevo: s.disponibles, motivo: motivo.trim() }]
+      datos.empleados = datos.empleados.map((x) => (x.id === e.id ? { ...x, diasVacaciones: s.disponibles } : x))
     },
 
     async guardarAvatar(usuarioId, avatar) {

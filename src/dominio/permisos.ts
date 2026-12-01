@@ -100,7 +100,7 @@ function bonoSinMontos(b: Bono): Bono {
  */
 export function datosVisibles(datos: Datos, usuarioId: string): Datos {
   const usuario = datos.empleados.find((e) => e.id === usuarioId)
-  const vacio = { solicitudes: [], inducciones: [], plantillas: [], reconocimientos: [], matrices: [], objetivos: [], ciclos: [], evaluaciones: [], planes: [], bonos: [], verificaciones: [], distinciones: [], incidencias: [], soportes: [], ausencias: [], plantilla: {} }
+  const vacio = { solicitudes: [], inducciones: [], plantillas: [], reconocimientos: [], matrices: [], objetivos: [], ciclos: [], evaluaciones: [], planes: [], bonos: [], verificaciones: [], distinciones: [], compensaciones: [], postergaciones: [], estimaciones: [], incidencias: [], soportes: [], ausencias: [], plantilla: {} }
   if (!usuario?.activo) return { ...datos, ...vacio, empleados: usuario ? [usuario] : [] }
 
   const deptoDe = new Map(datos.empleados.map((e) => [e.id, e.departamento]))
@@ -145,6 +145,10 @@ export function datosVisibles(datos: Datos, usuarioId: string): Datos {
     planes: datos.planes.filter((p) => planAplica(p, usuario)),
     bonos: datos.bonos.filter((b) => conEquipo.has(b.empleadoId)).map((b) => (b.empleadoId === usuario.id ? b : bonoSinMontos(b))),
     verificaciones: datos.verificaciones.filter((v) => v.empleadoId === usuario.id),
+    // Compensación y vacaciones: solo la persona titular (y RR. HH.). El supervisor no las ve.
+    compensaciones: datos.compensaciones.filter((c) => c.empleadoId === usuario.id),
+    postergaciones: datos.postergaciones.filter((x) => x.empleadoId === usuario.id),
+    estimaciones: datos.estimaciones.filter((x) => x.entrada.empleadoId === usuario.id && x.estado === 'Revisada'),
     distinciones: datos.distinciones.filter((x) => (x.empleadoId === usuario.id && x.estado === 'Validado') || (equipo.has(x.empleadoId) && (x.estado === 'Validado' || x.propuestoPor === usuario.id))),
     incidencias: datos.incidencias.filter(propio),
     soportes: datos.soportes.filter(propio),

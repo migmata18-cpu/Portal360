@@ -141,7 +141,7 @@ describe('motor de cálculo', () => {
   })
 
   it('sin objetivos en el período la variable queda pendiente, no en cero', () => {
-    const r = calc('pb-objetivos', 'e4', 'c-trimestre')
+    const r = calc('pb-objetivos', 'e4', 'c-mes')
     expect(r.variables[0]).toMatchObject({ cumplimiento: null })
     expect(r.estado).toBe('Pendiente de datos')
     expect(r.monto).toBeNull()

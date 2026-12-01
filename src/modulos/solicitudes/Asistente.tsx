@@ -10,6 +10,9 @@ import { configDe } from '@/dominio/configuracion'
 import type { DatosSolicitud, Errores } from '@/dominio/solicitudes'
 import type { Periodo, Solicitud, TipoPermiso } from '@/tipos'
 import { hoy, sumarDias } from '@/utilidades/fechas'
+import { calcularVacaciones } from '@/dominio/vacaciones'
+import { AvisoReferencial, EstimacionBreve } from '@/modulos/vacaciones/comunes'
+import { useFicha } from '@/modulos/vacaciones/formato'
 import { PanelAnalisis } from './PanelAnalisis'
 
 function useContexto(): Contexto {
@@ -20,9 +23,6 @@ function useContexto(): Contexto {
 
 const listas = (d: { desde: string; hasta: string }) => !!d.desde && !!d.hasta && d.desde <= d.hasta
 
-function NotaPago() {
-  return <p className="nota secundaria">La estimación del pago y del bono vacacional estará disponible cuando se validen las fórmulas legales (fase 2C). Portal360 no calcula montos todavía.</p>
-}
 
 export function AsistentePermiso({ cerrar }: { cerrar: () => void }) {
   const { crearSolicitud, avisar, configuracion } = useSesion()
@@ -69,7 +69,9 @@ export function AsistentePermiso({ cerrar }: { cerrar: () => void }) {
 }
 
 export function AsistenteVacaciones({ cerrar }: { cerrar: () => void }) {
-  const { planificarVacaciones, avisar } = useSesion()
+  const { planificarVacaciones, avisar, configuracion, tasas } = useSesion()
+  const usuario = useUsuario()
+  const ficha = useFicha(usuario)
   const ctx = useContexto()
   const [modalidad, setModalidad] = useState<'continua' | 'periodos'>('continua')
   const [periodos, setPeriodos] = useState<Periodo[]>([{ desde: '', hasta: '' }])
@@ -86,6 +88,11 @@ export function AsistenteVacaciones({ cerrar }: { cerrar: () => void }) {
     }))
     return analizarSolicitud({ tipo: 'Vacaciones', ...p, motivo, urgente: false }, { ...ctx, propias: [...ctx.propias, ...previos] })
   })
+  // Estimación referencial por tramo: el bono vacacional solo acompaña al primero.
+  const estimaciones = activos.map((p, i) => (analisis[i] && ficha && analisis[i]!.dias > 0 ? calcularVacaciones(
+    { periodo: ficha.periodo, inicio: p.desde, dias: analisis[i]!.dias, incluyeBono: i === 0 },
+    { empleado: usuario, compensacion: ficha.compensacion, parametros: configuracion.vacaciones, calendario: ficha.cal, tasas, hoy: hoy(), bonoYaIncluido: false },
+  ) : null))
   const cambiar = (i: number, p: Partial<Periodo>) => setPeriodos(periodos.map((x, j) => (j === i ? { ...x, ...p } : x)))
 
   const errorPeriodo = analisis.findIndex((a, i) => !a || Object.keys(a.errores).length > 0 || !listas(activos[i]))
@@ -113,7 +120,7 @@ export function AsistenteVacaciones({ cerrar }: { cerrar: () => void }) {
             <label className="casilla"><input type="radio" name="modalidad" checked={modalidad === 'continua'} onChange={() => setModalidad('continua')} />Continua</label>
             <label className="casilla"><input type="radio" name="modalidad" checked={modalidad === 'periodos'} onChange={() => setModalidad('periodos')} />Por períodos</label>
           </fieldset>
-          {modalidad === 'periodos' && <p className="nota">El disfrute por períodos está sujeto a validación legal (fase 2C) y a la aprobación de RR. HH.</p>}
+          {modalidad === 'periodos' && <p className="nota">Disfrutar en varios tramos durante la relación laboral está pendiente de validación jurídica (arts. 197 y 200) y requiere la aprobación de RR. HH. No es la «fracción» del art. 196, que solo aplica al terminar la relación.</p>}
           {activos.map((p, i) => (
             <div className="periodo" key={i}>
               <div className="campos">
@@ -126,12 +133,13 @@ export function AsistenteVacaciones({ cerrar }: { cerrar: () => void }) {
           {modalidad === 'periodos' && periodos.length < 3 && (
             <button type="button" className="enlace-boton" onClick={() => setPeriodos([...periodos, { desde: '', hasta: '' }])}><Plus size={16} aria-hidden />Agregar período</button>)}
           <Campo etiqueta="Motivo o comentario"><textarea rows={2} maxLength={300} value={motivo} onChange={(e) => setMotivo(e.target.value)} /></Campo>
-          <NotaPago />
+          <AvisoReferencial />
         </div>
         <div className="analisis-lista">{activos.map((_, i) => (
           <div key={i}>
             {activos.length > 1 && <h3 className="subtitulo">Período {i + 1}</h3>}
             <PanelAnalisis analisis={analisis[i]} usar={(desde, hasta) => cambiar(i, { desde, hasta })} />
+            {estimaciones[i] && <EstimacionBreve calculo={estimaciones[i]!} tramo={activos.length > 1 ? i + 1 : 0} />}
           </div>))}
         </div>
         <ErrorFormulario mensaje={falta || error} />

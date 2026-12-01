@@ -1,6 +1,6 @@
 import type { DatosSolicitud } from '@/dominio/solicitudes'
 import type {
-  AccionRevision, AjustePago, Archivo, Atribuible, Avatar, Borrador, CambiosEmpleado, Ciclo, Configuracion, Datos, Matriz, NuevaIncidencia, NuevaRuta, Objetivo,
+  AccionRevision, AjustePago, Archivo, CondicionesCompensacion, EntradaVacacional, Postergacion, Atribuible, Avatar, Borrador, CambiosEmpleado, Ciclo, Configuracion, Datos, Matriz, NuevaIncidencia, NuevaRuta, Objetivo,
   NuevaDistincion, Periodo, PlanBono, PlantillaInduccion, Tasa, Verificacion,
 } from '@/tipos'
 
@@ -8,6 +8,8 @@ export type NuevoCiclo = Pick<Ciclo, 'nombre' | 'periodicidad' | 'inicio' | 'cie
 
 export type NuevaTasa = Pick<Tasa, 'fecha' | 'valor' | 'fuente'>
 export type NuevaVerificacion = Pick<Verificacion, 'planId' | 'condicionId' | 'empleadoId' | 'periodo' | 'cumple' | 'nota'>
+export type NuevasCondiciones = Omit<CondicionesCompensacion, 'registradoPor' | 'registradoEn'>
+export type NuevaPostergacion = Pick<Postergacion, 'empleadoId' | 'periodo' | 'motivo' | 'justificacion' | 'solicitadaPorTrabajador'>
 export type NuevoAjuste = Pick<AjustePago, 'tipo' | 'monto' | 'referencia' | 'motivo'>
 export type AccionAprobacion = 'revisar' | 'aprobar' | 'rechazar'
 
@@ -65,6 +67,12 @@ export interface Repositorio {
   registrarPago(usuarioId: string, id: string, referencia: string, fecha: string): Promise<void>
   anularBono(usuarioId: string, id: string, motivo: string): Promise<void>
   ajustarPago(usuarioId: string, id: string, ajuste: NuevoAjuste): Promise<void>
+  guardarCondiciones(usuarioId: string, empleadoId: string, condiciones: NuevasCondiciones): Promise<void>
+  registrarSalario(usuarioId: string, empleadoId: string, mes: string, monto: number, nota: string): Promise<void>
+  registrarPostergacion(usuarioId: string, postergacion: NuevaPostergacion): Promise<void>
+  guardarEstimacion(usuarioId: string, entrada: EntradaVacacional): Promise<void>
+  anularEstimacion(usuarioId: string, id: string, motivo: string): Promise<void>
+  conciliarSaldo(usuarioId: string, empleadoId: string, motivo: string): Promise<void>
   proponerReconocimiento(usuarioId: string, datos: NuevaDistincion): Promise<void>
   revisarReconocimiento(usuarioId: string, id: string, aprobar: boolean, justificacion: string): Promise<void>
   anularDistincion(usuarioId: string, id: string, motivo: string): Promise<void>

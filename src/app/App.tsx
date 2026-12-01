@@ -54,6 +54,16 @@ const DetalleBono = lazy(() => bonosRRHH().then((m) => ({ default: m.DetalleBono
 const PlanesBono = lazy(() => import('@/modulos/bonos/Planes').then((m) => ({ default: m.PlanesBono })))
 const ReconocimientosGestion = lazy(() => import('@/modulos/bonos/Reconocimientos').then((m) => ({ default: m.ReconocimientosGestion })))
 const ReconocimientosEquipo = lazy(() => import('@/modulos/bonos/Equipo').then((m) => ({ default: m.ReconocimientosEquipo })))
+// Vacaciones según la LOTTT
+const vacRRHH = () => import('@/modulos/vacaciones/RRHH')
+const FichasVacacionales = lazy(() => vacRRHH().then((m) => ({ default: m.FichasVacacionales })))
+const FichaVacacional = lazy(() => vacRRHH().then((m) => ({ default: m.FichaVacacional })))
+const SimuladorVacaciones = lazy(() => vacRRHH().then((m) => ({ default: m.SimuladorVacaciones })))
+const PresupuestoVacaciones = lazy(() => vacRRHH().then((m) => ({ default: m.PresupuestoVacaciones })))
+const PlanificacionVacaciones = lazy(() => vacRRHH().then((m) => ({ default: m.PlanificacionVacaciones })))
+const AlertasVacaciones = lazy(() => vacRRHH().then((m) => ({ default: m.AlertasVacaciones })))
+const HistorialVacaciones = lazy(() => vacRRHH().then((m) => ({ default: m.HistorialVacaciones })))
+const ParametrosVacaciones = lazy(() => vacRRHH().then((m) => ({ default: m.ParametrosVacaciones })))
 const Billetera = lazy(() => import('@/modulos/bonos/Billetera').then((m) => ({ default: m.Billetera })))
 
 function Entrada() {
@@ -128,6 +138,14 @@ export function App() {
               <Route path="/rrhh/desempeno/matrices" element={<MatricesRRHH />} />
               <Route path="/rrhh/desempeno/objetivos" element={<ObjetivosRRHH />} />
               <Route path="/rrhh/desempeno/evaluaciones/:id" element={<EvaluacionRRHH />} />
+              <Route path="/rrhh/vacaciones" element={<FichasVacacionales />} />
+              <Route path="/rrhh/vacaciones/ficha/:id" element={<FichaVacacional />} />
+              <Route path="/rrhh/vacaciones/simulador" element={<SimuladorVacaciones />} />
+              <Route path="/rrhh/vacaciones/presupuesto" element={<PresupuestoVacaciones />} />
+              <Route path="/rrhh/vacaciones/planificacion" element={<PlanificacionVacaciones />} />
+              <Route path="/rrhh/vacaciones/alertas" element={<AlertasVacaciones />} />
+              <Route path="/rrhh/vacaciones/historial" element={<HistorialVacaciones />} />
+              <Route path="/rrhh/vacaciones/parametros" element={<ParametrosVacaciones />} />
               <Route path="/rrhh/bonos" element={<DashboardBonos />} />
               <Route path="/rrhh/bonos/resultados" element={<ResultadosBonos />} />
               <Route path="/rrhh/bonos/simulador" element={<Simulador />} />

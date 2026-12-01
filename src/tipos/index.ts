@@ -122,6 +122,7 @@ export interface Configuracion {
     /** Correcciones máximas para obtener Onboarding Estrella. */
     maxCorrecciones: number
   }
+  vacaciones: ParametrosVacacionales
   bonos: {
     /**
      * Exige siempre que apruebe una persona distinta de quien calculó.
@@ -166,6 +167,10 @@ export interface Datos {
   tasas: Tasa[]
   verificaciones: Verificacion[]
   distinciones: Distincion[]
+  /** Compensación: solo RR. HH. y la persona titular. */
+  compensaciones: Compensacion[]
+  postergaciones: Postergacion[]
+  estimaciones: EstimacionVacacional[]
   incidencias: Incidencia[]
   soportes: Soporte[]
   ausencias: Ausencia[]
@@ -666,4 +671,146 @@ export interface NuevaDistincion {
   motivo: string
   fecha: string
   evidencia: Archivo | null
+}
+
+/* ---------- Vacaciones según la LOTTT (fase 2C) ---------- */
+
+/**
+ * Parámetros del cálculo vacacional. Los mínimos legales no se pueden reducir;
+ * la empresa solo puede mejorarlos. Todo es referencial hasta una revisión laboral profesional.
+ */
+export interface ParametrosVacacionales {
+  /** Art. 190: 15 días hábiles al cumplir el primer año. */
+  diasBase: number
+  /** Art. 190: un día adicional por cada año sucesivo. */
+  incrementoAnual: number
+  /** Art. 190: hasta 15 días adicionales (total 30). */
+  maximoVacaciones: number
+  /** Art. 192: mínimo 15 días de salario normal. */
+  bonoBase: number
+  bonoIncremento: number
+  /** Art. 192: hasta un total de 30 días. */
+  maximoBono: number
+  /** Interpretación pendiente: cómo se cuenta «más un día por cada año» en el primer año. */
+  criterioBonoPrimerAnio: 'Igual que vacaciones' | 'Literal'
+  /** Salario diario = salario mensual ÷ divisor (interpretación habitual: 30). */
+  divisorDiario: number
+  /** Interpretación pendiente: pagar descansos y feriados comprendidos en el disfrute. */
+  remunerarDescansos: boolean
+  /** Art. 200: plazo máximo para el disfrute desde que nace el derecho. */
+  plazoMeses: number
+  /** Art. 199: acumulación hasta de dos períodos a solicitud del trabajador. */
+  maximoAcumulados: number
+  /** Beneficios contractuales de toda la empresa, por encima de la ley. */
+  diasAdicionalesEmpresa: number
+  bonoAdicionalEmpresa: number
+  convenioEmpresa: string
+}
+
+export type ModalidadSalarial = 'Salario fijo mensual' | 'Comisión' | 'Unidad de obra' | 'Pieza' | 'Destajo'
+
+/** Salario normal (art. 104) devengado en un mes. Las correcciones se agregan; no se borra el registro anterior. */
+export interface SalarioMensual {
+  mes: string
+  monto: number
+  registradoPor: string
+  registradoEn: string
+  nota: string
+}
+
+/** Condiciones de compensación con fecha de vigencia. */
+export interface CondicionesCompensacion {
+  vigenteDesde: string
+  modalidad: ModalidadSalarial
+  moneda: Moneda
+  diasAdicionalesVacaciones: number
+  diasAdicionalesBono: number
+  convenio: string
+  /** Art. 190 y ley especial: se mantiene en vacaciones; no forma parte del salario normal (art. 105). */
+  alimentacionMensual: number | null
+  /** Art. 193: comida o alojamiento como parte de la remuneración ordinaria. */
+  comidaAlojamientoMensual: number | null
+  registradoPor: string
+  registradoEn: string
+}
+
+export interface AjusteSaldo {
+  fecha: string
+  actorId: string
+  anterior: number
+  nuevo: number
+  motivo: string
+}
+
+export interface Compensacion {
+  empleadoId: string
+  condiciones: CondicionesCompensacion[]
+  salarios: SalarioMensual[]
+  ajustesSaldo: AjusteSaldo[]
+}
+
+export type MotivoPostergacion = 'Acumulación (art. 199)' | 'Vacaciones escolares (art. 199)'
+
+export interface Postergacion {
+  id: string
+  empleadoId: string
+  /** Año de servicio del período postergado. */
+  periodo: number
+  motivo: MotivoPostergacion
+  justificacion: string
+  solicitadaPorTrabajador: boolean
+  fecha: string
+  registradaPor: string
+}
+
+export interface ConceptoVacacional {
+  concepto: string
+  monto: number | null
+  base: string
+  /** Suma al costo adicional de la empresa (no sustituye salario que ya se paga). */
+  costoAdicional: boolean
+}
+
+export interface CalculoVacacional {
+  estado: 'Calculado' | 'Pendiente de información'
+  faltantes: string[]
+  pendientesValidacion: string[]
+  advertencias: string[]
+  antiguedad: { anios: number; meses: number; dias: number }
+  periodo: { numero: number; desde: string; hasta: string; causadoEl: string } | null
+  dias: { vacacionesLegales: number; vacacionesAdicionales: number; vacaciones: number; bonoLegal: number; bonoAdicional: number; bono: number }
+  disfrute: { inicio: string; dias: number; fin: string; reintegro: string; descansos: number; feriados: number; remunerables: number } | null
+  salario: { modalidad: ModalidadSalarial; metodo: string; meses: { mes: string; monto: number }[]; mensual: number; diario: number } | null
+  moneda: Moneda
+  conceptos: ConceptoVacacional[]
+  total: number | null
+  costoAdicional: number | null
+  totalUsd: number | null
+  totalBs: number | null
+  alimentacion: string
+  formula: string[]
+}
+
+export interface EntradaVacacional {
+  empleadoId: string
+  periodo: number
+  inicio: string
+  dias: number
+  /** El bono vacacional se paga una sola vez por período, con la primera fracción del disfrute. */
+  incluyeBono: boolean
+}
+
+/** Estimación revisada y congelada: conserva fórmula, salario, antigüedad, parámetros, calendario y tasa. */
+export interface EstimacionVacacional {
+  id: string
+  entrada: EntradaVacacional
+  calculo: CalculoVacacional
+  parametros: ParametrosVacacionales
+  calendario: { diasLaborables: number[]; feriados: Feriado[] }
+  condiciones: CondicionesCompensacion | null
+  tasa: Tasa | null
+  creadaPor: string
+  creadaEn: string
+  estado: 'Revisada' | 'Anulada'
+  anulada?: { fecha: string; actorId: string; motivo: string }
 }

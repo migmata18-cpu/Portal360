@@ -1,6 +1,7 @@
 import { DEPARTAMENTOS } from '@/datos/catalogos'
 import type { ConfigPermiso, Configuracion, TipoSolicitud } from '@/tipos'
 import { feriadosReferencia } from './calendario'
+import { MINIMOS_LEGALES, validarParametros } from './vacaciones'
 
 export const PERMISOS_PREDETERMINADOS: ConfigPermiso[] = [
   { tipo: 'Permiso personal', requiereSoporte: false, documento: '', plazoDias: 0, protegido: false, retroactivoDias: 0 },
@@ -25,6 +26,7 @@ export function crearConfiguracion(anio = new Date().getFullYear()): Configuraci
     umbrales: Object.fromEntries(DEPARTAMENTOS.map((d) => [d, { atencion: 70, critica: 50 }])) as Configuracion['umbrales'],
     desempeno: { categorias: structuredClone(CATEGORIAS_PREDETERMINADAS), umbralBono: 75 },
     induccion: { maxCorrecciones: 1 },
+    vacaciones: structuredClone(MINIMOS_LEGALES),
     bonos: { separacionEstricta: false },
   }
 }
@@ -64,6 +66,7 @@ export function validarConfiguracion(c: Configuracion): string[] {
   else if (new Set(cats.map((x) => x.minimo)).size !== cats.length) errores.push('Dos categorías no pueden tener el mismo mínimo.')
   else if (!cats.some((x) => x.minimo === 0)) errores.push('Una categoría debe empezar en 0 para que todo resultado tenga categoría.')
   if (!entero(c.desempeno.umbralBono, 0, 100)) errores.push('La puntuación mínima para bonos debe ser un entero entre 0 y 100.')
+  errores.push(...validarParametros(c.vacaciones))
   if (!entero(c.induccion.maxCorrecciones, 0, 10)) errores.push('Las correcciones máximas para Onboarding Estrella deben ser un entero entre 0 y 10.')
   return errores
 }

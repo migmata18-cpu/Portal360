@@ -10,6 +10,7 @@ import { comprometidos } from '@/dominio/solicitudes'
 import type { Categoria, Modo, Solicitud } from '@/tipos'
 import { formatear, hoy } from '@/utilidades/fechas'
 import { normalizar } from '@/utilidades/texto'
+import { MiFichaVacacional } from '@/modulos/vacaciones/MiFicha'
 import { AsistentePermiso, AsistenteVacaciones } from './Asistente'
 import { Resolver } from './Resolver'
 
@@ -68,10 +69,11 @@ export function Solicitudes({ modo, vista = 'todas' }: { modo: Modo; vista?: Vis
       {!gestion && <SubnavSolicitudes />}
       {!gestion && vista === 'Vacaciones' && (
         <section className="indicadores tres" aria-label="Saldo de vacaciones">
-          <Indicador titulo="Saldo disponible" valor={usuario.diasVacaciones} detalle="días hábiles" icono={CalendarCheck} />
+          <Indicador titulo="Saldo disponible" valor={usuario.diasVacaciones} detalle="días hábiles (saldo operativo registrado)" icono={CalendarCheck} />
           <Indicador titulo="En solicitudes pendientes" valor={comprometidos(mias, configuracion)} detalle="días comprometidos" icono={Hourglass} />
           <Indicador titulo="Por disfrutar" valor={mias.filter((s) => s.tipo === 'Vacaciones' && s.estado === 'Aprobada' && s.hasta >= hoy()).length} detalle="períodos aprobados" icono={Clock3} />
         </section>)}
+      {!gestion && vista === 'Vacaciones' && <MiFichaVacacional />}
       <section className="tarjeta">
         <div className="filtros">
           {gestion && <Buscador valor={texto} cambiar={setTexto} texto="Buscar por empleado" />}

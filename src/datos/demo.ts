@@ -9,6 +9,7 @@ import type {
 import { desdeHoy, sumarDias } from '@/utilidades/fechas'
 import { normalizar } from '@/utilidades/texto'
 import { bonosDemo, distincionesDemo, planesDemo } from './bonosDemo'
+import { compensacionesDemo, postergacionesDemo } from './vacacionesDemo'
 import { ciclosDemo, evaluacionesDemo, matricesDemo, objetivosDemo } from './desempenoDemo'
 
 export const CUENTAS_DEMO = [
@@ -179,10 +180,13 @@ export function crearDatosDemo(): Datos {
     objetivos: objetivosDemo(ciclos),
     ciclos,
     evaluaciones: evaluacionesDemo(matrices, ciclos, configuracion.desempeno.categorias),
-    planes: planesDemo(ciclos.find((c) => c.id === 'c-trimestre')!.inicio),
+    planes: planesDemo(ciclos.find((c) => c.id === 'c-trimestre')!.inicio, ciclos.find((c) => c.id === 'c-mes')!.inicio),
     bonos: [],
     tasas: [], // sin tasas inventadas: RR. HH. registra la tasa BCV con su fuente
     verificaciones: [],
+    compensaciones: [],
+    postergaciones: postergacionesDemo(),
+    estimaciones: [],
     distinciones: distincionesDemo(ciclos.find((c) => c.id === 'c-trimestre')!),
     incidencias: [
       { id: 'i1', empleadoId: 'e2', tipo: 'Reconocimiento', fecha: desdeHoy(-2), descripcion: 'Excelente disposición durante su primera semana.' },
@@ -198,6 +202,7 @@ export function crearDatosDemo(): Datos {
     configuracion,
   }
   datos.bonos = bonosDemo(datos)
+  datos.compensaciones = compensacionesDemo(datos.empleados)
   return datos
 }
 

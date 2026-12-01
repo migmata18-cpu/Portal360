@@ -17,14 +17,15 @@ function plan(id: string, nombre: string, descripcion: string, datos: Partial<Pl
 }
 
 /** Los planes empiezan con el ciclo trimestral de evaluación, para que sus períodos coincidan. */
-export function planesDemo(inicio: string): PlanBono[] {
+export function planesDemo(inicio: string, inicioMensual = inicio): PlanBono[] {
   const P = (...a: Parameters<typeof plan> extends [...infer X, string] ? X : never) => plan(...a, inicio)
   return [
     P('pb-desempeno', 'Bono por desempeño individual', 'Premia la evaluación de desempeño validada del ciclo.',
       { montoMaximo: 300, modalidad: 'Escala', escala: [{ desde: 90, porcentaje: 100 }, { desde: 75, porcentaje: 70 }, { desde: 60, porcentaje: 40 }] },
       [['Desempeño', 100]], [['Evaluación validada', null], ['Puntuación mínima', 75, 'Puntuación mínima de 75']]),
     P('pb-objetivos', 'Bono por objetivos individuales', 'Proporcional al cumplimiento de los objetivos individuales del período.',
-      { periodicidad: 'Mensual', montoMaximo: 150, redondeo: 'Centavo' },
+      // Mensual: empieza con el ciclo mensual de evaluación para que sus períodos coincidan.
+      { periodicidad: 'Mensual', montoMaximo: 150, redondeo: 'Centavo', vigenciaDesde: inicioMensual },
       [['Objetivos individuales', 100]], [['Objetivos cumplidos (%)', 50, 'Al menos la mitad de los objetivos cumplidos'], ['Evidencias presentadas', null, 'Evidencias de los objetivos cumplidos']]),
     P('pb-tecnologia', 'Bono departamental de Tecnología', 'Combina los objetivos del departamento con el desempeño individual.',
       { alcance: 'Departamento', departamento: 'Tecnología', montoMaximo: 200 },

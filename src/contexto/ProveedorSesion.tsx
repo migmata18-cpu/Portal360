@@ -6,7 +6,7 @@ import type { Datos } from '@/tipos'
 import { Contexto, type ContextoSesion } from './sesion'
 
 const CLAVE = 'portal360-cuenta-demo'
-const VACIO: Datos = { empleados: [], solicitudes: [], inducciones: [], plantillas: [], reconocimientos: [], matrices: [], objetivos: [], ciclos: [], evaluaciones: [], planes: [], bonos: [], tasas: [], verificaciones: [], distinciones: [], incidencias: [], soportes: [], ausencias: [], plantilla: {}, configuracion: crearConfiguracion() }
+const VACIO: Datos = { empleados: [], solicitudes: [], inducciones: [], plantillas: [], reconocimientos: [], matrices: [], objetivos: [], ciclos: [], evaluaciones: [], planes: [], bonos: [], tasas: [], verificaciones: [], distinciones: [], compensaciones: [], postergaciones: [], estimaciones: [], incidencias: [], soportes: [], ausencias: [], plantilla: {}, configuracion: crearConfiguracion() }
 const repositorioPredeterminado = crearRepositorioDemo()
 
 function leerCuenta(): string | null {
@@ -108,6 +108,12 @@ export function ProveedorSesion({ children, repositorio = repositorioPredetermin
     registrarPago: como(repositorio.registrarPago),
     anularBono: como(repositorio.anularBono),
     ajustarPago: como(repositorio.ajustarPago),
+    guardarCondiciones: como(repositorio.guardarCondiciones),
+    registrarSalario: como(repositorio.registrarSalario),
+    registrarPostergacion: como(repositorio.registrarPostergacion),
+    guardarEstimacion: como(repositorio.guardarEstimacion),
+    anularEstimacion: como(repositorio.anularEstimacion),
+    conciliarSaldo: como(repositorio.conciliarSaldo),
     proponerReconocimiento: como(repositorio.proponerReconocimiento),
     revisarReconocimiento: como(repositorio.revisarReconocimiento),
     anularDistincion: como(repositorio.anularDistincion),
