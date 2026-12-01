@@ -45,7 +45,7 @@ export function ConsolaRRHH() {
         </div>
         <nav aria-label="Menú de Recursos Humanos">
           {ENLACES.map(({ ruta, texto, icono: Icono }) => (
-            <NavLink key={ruta} to={ruta} className={activa(ruta, pathname) ? 'active' : ''} aria-current={activa(ruta, pathname) ? 'page' : undefined} onClick={() => setAbierto(false)}><Icono size={20} aria-hidden />{texto}</NavLink>
+            <NavLink key={ruta} to={ruta} end className={activa(ruta, pathname) ? 'active' : ''} aria-current={activa(ruta, pathname) ? 'page' : undefined} onClick={() => setAbierto(false)}><Icono size={20} aria-hidden />{texto}</NavLink>
           ))}
         </nav>
         <div className="pie-lateral">

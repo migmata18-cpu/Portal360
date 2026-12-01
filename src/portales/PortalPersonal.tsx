@@ -13,7 +13,8 @@ const TITULOS = {
   '/portal/permisos': 'Mis permisos',
   '/portal/documentos': 'Mis documentos',
   '/equipo/calendario': 'Calendario del equipo',
-  '/portal/induccion': 'Mi inducción',
+  '/portal/induccion': 'Mi ruta de inducción',
+  '/equipo/induccion': 'Inducción del equipo',
   '/portal/historial': 'Mi historial',
   '/equipo': 'Mi equipo',
 }
@@ -45,7 +46,7 @@ export function PortalPersonal() {
         <nav className="pestanas" aria-label="Menú de Mi Portal">
           {enlaces.map(({ ruta, texto, icono: Icono, ...resto }) => {
             const activa = pathname === ruta || ('tambien' in resto && resto.tambien!.some((t) => pathname === t || (t.endsWith('/') && pathname.startsWith(t))))
-            return <NavLink key={ruta} to={ruta} className={activa ? 'active' : ''} aria-current={activa ? 'page' : undefined}><Icono size={18} aria-hidden />{texto}</NavLink>
+            return <NavLink key={ruta} to={ruta} end className={activa ? 'active' : ''} aria-current={activa ? 'page' : undefined}><Icono size={18} aria-hidden />{texto}</NavLink>
           })}
         </nav>
       </header>
