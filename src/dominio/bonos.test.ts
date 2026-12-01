@@ -1,22 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { crearDatosDemo } from '@/datos/demo'
-import { planesDemo } from '@/datos/bonosDemo'
 import type { Datos, Empleado, Incidencia, PlanBono, Tasa } from '@/tipos'
 import { desdeHoy, hoy } from '@/utilidades/fechas'
 import {
-  calcularBono, contextoDe, convertir, copiaPlan, errorSeparacion, planAplica, reconocimientosDe, redondear, sumaPesosPlan, tasaVigente,
+  calcularBono, contextoDe, convertir, periodoRelativo, periodosDe, copiaPlan, errorSeparacion, planAplica, reconocimientosDe, redondear, sumaPesosPlan, tasaVigente,
   transicionBono, usosDe, validarPlanBono, validarTasa,
 } from './bonos'
 import { datosVisibles } from './permisos'
 
-const planes = planesDemo()
-const plan = (id: string) => planes.find((p) => p.id === id)!
 const datos = crearDatosDemo()
+const planes = datos.planes
+const plan = (id: string) => planes.find((p) => p.id === id)!
 const persona = (id: string) => datos.empleados.find((e) => e.id === id)!
 const ciclo = (id: string) => datos.ciclos.find((c) => c.id === id)!
+/** Período del plan que contiene el cierre del ciclo indicado: así las pruebas no dependen de la fecha de hoy. */
+const periodo = (p: PlanBono, cicloId: string) => periodoRelativo(p, ciclo(cicloId).cierre, 0)!
 const calc = (planId: string | PlanBono, empleadoId: string, cicloId: string, modo: 'Estimación' | 'Definitivo' = 'Definitivo', d: Datos = datos) => {
   const p = typeof planId === 'string' ? plan(planId) : planId
-  return calcularBono(copiaPlan(p), contextoDe(d, persona(empleadoId), ciclo(cicloId), p.id, hoy()), modo)
+  return calcularBono(copiaPlan(p), contextoDe(d, persona(empleadoId), periodo(p, cicloId), p.id, hoy()), modo)
 }
 const tasa = (valor: number, fecha = desdeHoy(-1)): Tasa => ({ id: 't', fecha, valor, fuente: 'Prueba', registradaPor: 'e1', registradaEn: `${fecha}T12:00:00Z` })
 
@@ -59,7 +60,33 @@ describe('planes de bonos', () => {
     expect(planAplica(plan('pb-tecnologia'), luis)).toBe(true)
     expect(planAplica(plan('pb-tecnologia'), persona('e3'))).toBe(false)
     expect(planAplica(plan('pb-2025'), luis)).toBe(false)
-    expect(planAplica({ ...plan('pb-desempeno'), vigenciaHasta: desdeHoy(-500) }, luis, ciclo('c-trimestre'))).toBe(false)
+    expect(planAplica({ ...plan('pb-desempeno'), vigenciaHasta: desdeHoy(-500) }, luis, periodo(plan('pb-desempeno'), 'c-trimestre'))).toBe(false)
+  })
+})
+
+describe('períodos según la periodicidad', () => {
+  it('divide la vigencia del plan en períodos consecutivos y sin huecos', () => {
+    const p = { periodicidad: 'Trimestral' as const, vigenciaDesde: '2026-01-01', vigenciaHasta: '2026-12-31' }
+    expect(periodosDe(p).map((x) => [x.desde, x.hasta])).toEqual([['2026-01-01', '2026-03-31'], ['2026-04-01', '2026-06-30'], ['2026-07-01', '2026-09-30'], ['2026-10-01', '2026-12-31']])
+    expect(periodosDe({ ...p, periodicidad: 'Mensual' })).toHaveLength(12)
+    expect(periodosDe({ ...p, periodicidad: 'Semestral' }).map((x) => x.hasta)).toEqual(['2026-06-30', '2026-12-31'])
+    expect(periodosDe({ ...p, periodicidad: 'Anual', vigenciaHasta: '2026-08-15' })).toEqual([expect.objectContaining({ desde: '2026-01-01', hasta: '2026-08-15' })])
+  })
+
+  it('ubica el período en curso y el anterior', () => {
+    const p = { periodicidad: 'Trimestral' as const, vigenciaDesde: '2026-01-01', vigenciaHasta: '2026-12-31' }
+    expect(periodoRelativo(p, '2026-05-10', 0)?.desde).toBe('2026-04-01')
+    expect(periodoRelativo(p, '2026-05-10', -1)?.desde).toBe('2026-01-01')
+    expect(periodoRelativo(p, '2026-02-10', -1)).toBeNull()
+    expect(periodoRelativo(p, '2027-02-10', -1)?.desde).toBe('2026-10-01')
+  })
+
+  it('la evaluación cuenta en el período donde cierra su ciclo', () => {
+    const mensual = { ...plan('pb-desempeno'), periodicidad: 'Mensual' as const }
+    const sinCierre = periodoRelativo(mensual, ciclo('c-trimestre').inicio, 0)!
+    const r = calcularBono(copiaPlan(mensual), contextoDe(datos, persona('e6'), sinCierre, mensual.id, hoy()), 'Definitivo')
+    expect(r.variables[0].cumplimiento).toBeNull()
+    expect(calc('pb-desempeno', 'e6', 'c-trimestre').variables[0].cumplimiento).toBe(98)
   })
 })
 
@@ -136,8 +163,12 @@ describe('motor de cálculo', () => {
   it('monto fijo: todo o nada según la meta', () => {
     const p = plan('pb-reconocimientos')
     const conDos = { ...datos, distinciones: [...datos.distinciones, { ...datos.distinciones.find((x) => x.id === 'dz5')!, id: 'x1' }, { ...datos.distinciones.find((x) => x.id === 'dz5')!, id: 'x2' }] }
-    expect(calc(p, 'e6', 'c-trimestre', 'Definitivo', conDos)).toMatchObject({ cumplimiento: 100, porcentaje: 100, monto: 100 })
-    expect(calc(p, 'e6', 'c-trimestre')).toMatchObject({ cumplimiento: 33.3, porcentaje: 0, monto: 0, estado: 'Elegible' })
+    // Plan anual: su período sigue abierto, así que solo hay estimación (provisional).
+    expect(calc(p, 'e6', 'c-trimestre', 'Definitivo').estado).toBe('Pendiente de datos')
+    expect(calc(p, 'e6', 'c-trimestre', 'Estimación', conDos)).toMatchObject({ cumplimiento: 100, porcentaje: 100, monto: 100, provisional: true })
+    // Elegible, pero sin alcanzar la meta monetaria: son cosas distintas.
+    expect(calc(p, 'e6', 'c-trimestre', 'Estimación')).toMatchObject({ cumplimiento: 33.3, porcentaje: 0, monto: 0, estado: 'Elegible', metaMonetaria: 'Meta no alcanzada' })
+    expect(calc(p, 'e6', 'c-trimestre', 'Estimación', conDos).metaMonetaria).toBe('Con monto')
   })
 
   it('no cuenta reconocimientos anulados, rechazados, propuestos ni duplicados', () => {
@@ -147,36 +178,40 @@ describe('motor de cálculo', () => {
     const claves = reconocimientosDe(null, duplicados).map((x) => x.clave)
     expect(new Set(claves).size).toBe(claves.length)
     const anulado = { ...datos, distinciones: datos.distinciones.map((x) => (x.id === 'dz5' ? { ...x, estado: 'Anulado' as const } : x)) }
-    expect(calc('pb-reconocimientos', 'e6', 'c-trimestre', 'Definitivo', anulado)).toMatchObject({ estado: 'No elegible', monto: 0 })
+    expect(calc('pb-reconocimientos', 'e6', 'c-trimestre', 'Estimación', anulado)).toMatchObject({ estado: 'No elegible', monto: 0 })
   })
 
   it('no reutiliza objetivos ni reconocimientos ya usados por otro bono del período', () => {
     const p = plan('pb-reconocimientos')
-    const ctx = contextoDe(datos, persona('e6'), ciclo('c-trimestre'), p.id, hoy())
+    const ctx = contextoDe(datos, persona('e6'), periodo(p, 'c-trimestre'), p.id, hoy())
     ctx.usados = new Set(['distincion:dz5'])
-    const r = calcularBono(copiaPlan(p), ctx, 'Definitivo')
+    const r = calcularBono(copiaPlan(p), ctx, 'Estimación')
     expect(r.variables[0]).toMatchObject({ cumplimiento: 0, excluidos: ['distincion:dz5'] })
-    expect(usosDe(calc(p, 'e6', 'c-trimestre'))).toEqual(['distincion:dz5'])
+    expect(usosDe(calc(p, 'e6', 'c-trimestre', 'Estimación'))).toEqual(['distincion:dz5'])
     expect(usosDe(calc('pb-desempeno', 'e6', 'c-trimestre'))).toEqual([])
   })
 
   it('puntualidad: solo retardos registrados, una vez cada uno; los reposos no se leen', () => {
-    const p: PlanBono = { ...plan('pb-combinado'), variables: [{ id: 'v', tipo: 'Puntualidad', peso: 100, meta: 1 }], condiciones: [] }
-    const c = ciclo('c-mes')
-    const inc = (id: string, tipo: Incidencia['tipo']): Incidencia => ({ id, empleadoId: 'e2', tipo, fecha: c.inicio, descripcion: 'Registro de prueba' })
+    const p: PlanBono = { ...plan('pb-combinado'), variables: [{ id: 'v', tipo: 'Puntualidad', peso: 100, meta: 1, penalizacion: 25 }], condiciones: [] }
+    const c = periodo(p, 'c-mes')
+    const inc = (id: string, tipo: Incidencia['tipo']): Incidencia => ({ id, empleadoId: 'e2', tipo, fecha: c.desde, descripcion: 'Registro de prueba' })
     const conIncidencias = (xs: Incidencia[]) => ({ ...datos, incidencias: xs })
     expect(calc(p, 'e2', 'c-mes', 'Estimación', conIncidencias([inc('a', 'Retardo')])).variables[0].cumplimiento).toBe(100)
     expect(calc(p, 'e2', 'c-mes', 'Estimación', conIncidencias([inc('a', 'Retardo'), inc('b', 'Retardo'), inc('c', 'Retardo')])).variables[0].cumplimiento).toBe(50)
     expect(calc(p, 'e2', 'c-mes', 'Estimación', conIncidencias([inc('a', 'Retardo'), inc('a', 'Retardo'), inc('r1', 'Reposo'), inc('r2', 'Reposo')])).variables[0].cumplimiento).toBe(100)
     const muchos = Array.from({ length: 10 }, (_, i) => inc(`x${i}`, 'Retardo'))
     expect(calc(p, 'e2', 'c-mes', 'Estimación', conIncidencias(muchos))).toMatchObject({ cumplimiento: 0, monto: 0 })
+    // La penalización es configurable por plan: 2 retardos sobre la tolerancia × 10 puntos = 80 %.
+    const suave: PlanBono = { ...p, variables: [{ ...p.variables[0], penalizacion: 10 }] }
+    expect(calc(suave, 'e2', 'c-mes', 'Estimación', conIncidencias([inc('a', 'Retardo'), inc('b', 'Retardo'), inc('c', 'Retardo')])).variables[0]).toMatchObject({ cumplimiento: 80 })
+    expect(validarPlanBono({ ...suave, variables: [{ ...suave.variables[0], penalizacion: 0 }] }).join(' ')).toMatch(/cuántos puntos resta cada retardo/)
   })
 
   it('las condiciones específicas quedan pendientes hasta que RR. HH. las verifica', () => {
     const r = calc('pb-combinado', 'e6', 'c-trimestre')
     expect(r.condiciones.find((c) => c.tipo === 'Condición específica')).toMatchObject({ estado: 'Pendiente' })
     expect(r.estado).toBe('Pendiente de datos')
-    const v = { id: 'v', planId: 'pb-combinado', condicionId: 'pb-combinado-c3', empleadoId: 'e6', cicloId: 'c-trimestre', cumple: true, nota: 'Informe entregado', actorId: 'e1', fecha: '' }
+    const v = { id: 'v', planId: 'pb-combinado', condicionId: 'pb-combinado-c3', empleadoId: 'e6', periodo: periodo(plan('pb-combinado'), 'c-trimestre').desde, cumple: true, nota: 'Informe entregado', actorId: 'e1', fecha: '' }
     const verificado = calc('pb-combinado', 'e6', 'c-trimestre', 'Definitivo', { ...datos, verificaciones: [v] })
     expect(verificado.condiciones.find((c) => c.tipo === 'Condición específica')).toMatchObject({ estado: 'Cumple' })
     expect(verificado.faltantes.join(' ')).not.toMatch(/informe de gestión/)
@@ -232,7 +267,7 @@ describe('privacidad de bonos', () => {
   })
 
   it('las verificaciones de condiciones solo las ve la persona verificada y RR. HH.', () => {
-    const v = { id: 'v', planId: 'pb-combinado', condicionId: 'pb-combinado-c3', empleadoId: 'e6', cicloId: 'c-trimestre', cumple: true, nota: 'Informe entregado', actorId: 'e1', fecha: '' }
+    const v = { id: 'v', planId: 'pb-combinado', condicionId: 'pb-combinado-c3', empleadoId: 'e6', periodo: periodo(plan('pb-combinado'), 'c-trimestre').desde, cumple: true, nota: 'Informe entregado', actorId: 'e1', fecha: '' }
     const conVerificacion = { ...datos, verificaciones: [v] }
     expect(datosVisibles(conVerificacion, 'e2').verificaciones).toEqual([])
     expect(datosVisibles(conVerificacion, 'e6').verificaciones).toHaveLength(1)
@@ -254,7 +289,8 @@ describe('datos de demostración', () => {
     ])
   })
 
-  it('los empleados son los mismos de siempre', () => {
-    expect(datos.empleados.map((e: Empleado) => e.id)).toHaveLength(11)
+  it('hay dos personas activas en RR. HH. para probar la separación de funciones', () => {
+    expect(datos.empleados.map((e: Empleado) => e.id)).toHaveLength(12)
+    expect(datos.empleados.filter((e) => e.rol === 'admin' && e.activo).map((e) => e.id)).toEqual(['e1', 'e12'])
   })
 })

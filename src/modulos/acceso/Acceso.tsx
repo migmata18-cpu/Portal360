@@ -5,7 +5,7 @@ import { useSesion } from '@/contexto/sesion'
 import { CUENTAS_DEMO } from '@/datos/demo'
 import { esCorreo } from '@/utilidades/texto'
 
-const ICONOS = { Trabajador: UserRound, Supervisor: UsersRound, 'Recursos Humanos': ShieldCheck }
+const ICONOS = { Trabajador: UserRound, Supervisor: UsersRound, 'Recursos Humanos': ShieldCheck, 'Segunda cuenta de RR. HH.': ShieldCheck }
 
 export function Acceso() {
   const { iniciar } = useSesion()

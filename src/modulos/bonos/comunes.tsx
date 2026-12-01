@@ -8,7 +8,7 @@ import { validarArchivo } from '@/dominio/documentos'
 import { equipoDe, esGestor } from '@/dominio/permisos'
 import type { Archivo, Calculo, Distincion, Moneda, Tasa } from '@/tipos'
 import { desdeHoy, formatear, hoy } from '@/utilidades/fechas'
-import { bs, porc, usd } from './formato'
+import { bs, porc, usd, type Relativo } from './formato'
 
 export function AvisoIncentivos() {
   return (
@@ -26,6 +26,7 @@ export function Desglose({ calculo, moneda, tasa, montoMaximo }: { calculo: Calc
         <Etiqueta valor={calculo.estado} />
         <Etiqueta valor={calculo.modo === 'Definitivo' && !calculo.provisional ? 'Definitivo' : 'Estimación'} />
         {calculo.provisional && <Etiqueta valor="Provisional" />}
+        {calculo.metaMonetaria === 'Meta no alcanzada' && <Etiqueta valor="Meta no alcanzada" />}
       </div>
       <dl className="cifras">
         <div><dt>Cumplimiento ponderado</dt><dd>{porc(calculo.cumplimiento)}</dd></div>
@@ -133,5 +134,14 @@ export function ConfirmarActivacion({ que, exito, accion, cerrar }: { que: strin
         <div className="acciones"><button type="button" className="boton secundario" onClick={cerrar}>Cancelar</button><button className="boton" disabled={enviando}>Activar</button></div>
       </form>
     </Modal>
+  )
+}
+
+export function SelectorRelativo({ valor, cambiar }: { valor: Relativo; cambiar: (v: Relativo) => void }) {
+  return (
+    <select aria-label="Período" value={valor} onChange={(e) => cambiar(Number(e.target.value) as Relativo)}>
+      <option value={-1}>Período anterior (terminado)</option>
+      <option value={0}>Período en curso</option>
+    </select>
   )
 }

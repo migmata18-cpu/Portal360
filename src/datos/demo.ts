@@ -15,6 +15,7 @@ export const CUENTAS_DEMO = [
   { id: 'e2', rol: 'Trabajador', detalle: 'Luis Fernández, analista de soporte' },
   { id: 'e6', rol: 'Supervisor', detalle: 'José Paredes, líder de desarrollo' },
   { id: 'e1', rol: 'Recursos Humanos', detalle: 'Valeria Rojas, gerente de RR. HH.' },
+  { id: 'e12', rol: 'Segunda cuenta de RR. HH.', detalle: 'Martín Salazar, analista de compensación' },
 ] as const
 
 const emp = (
@@ -167,6 +168,8 @@ export function crearDatosDemo(): Datos {
       emp('e9', 'Sofía Herrera', 'sofia.herrera', 'Asesora de ventas', 'Ventas', 'trabajador', 'e10', 1000, 4, false),
       emp('e10', 'Gabriel Ortega', 'gabriel.ortega', 'Gerente de ventas', 'Ventas', 'supervisor', 'e1', 2100, 20),
       emp('e11', 'Elena Castro', 'elena.castro', 'Desarrolladora web', 'Tecnología', 'trabajador', 'e6', 600, 13),
+      // Segunda cuenta de RR. HH.: permite probar la separación de funciones.
+      emp('e12', 'Martín Salazar', 'martin.salazar', 'Analista de compensación', 'Recursos Humanos', 'admin', 'e1', 400, 15),
     ],
     solicitudes,
     inducciones,
@@ -176,7 +179,7 @@ export function crearDatosDemo(): Datos {
     objetivos: objetivosDemo(ciclos),
     ciclos,
     evaluaciones: evaluacionesDemo(matrices, ciclos, configuracion.desempeno.categorias),
-    planes: planesDemo(),
+    planes: planesDemo(ciclos.find((c) => c.id === 'c-trimestre')!.inicio),
     bonos: [],
     tasas: [], // sin tasas inventadas: RR. HH. registra la tasa BCV con su fuente
     verificaciones: [],

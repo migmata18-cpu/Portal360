@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { configSinFeriados } from '@/pruebas'
 import type { Datos, PlanBono } from '@/tipos'
+import { periodoRelativo } from '@/dominio/bonos'
 import { desdeHoy, hoy } from '@/utilidades/fechas'
 import { crearDatosDemo } from './demo'
 import type { Repositorio } from './repositorio'
@@ -14,31 +15,37 @@ const repo = (cambiar?: (d: Datos) => void) => {
 /** Segunda persona activa de RR. HH. para probar la separación de funciones. */
 const dosRRHH = (d: Datos) => { d.empleados = d.empleados.map((e) => (e.id === 'e7' ? { ...e, rol: 'admin' as const } : e)) }
 const bonos = async (r: Repositorio, u = 'e1') => (await r.cargar(u)).bonos
+/** Inicio del período del plan que contiene el cierre del ciclo indicado. */
+const ini = async (r: Repositorio, planId: string, cicloId = 'c-trimestre') => {
+  const d = await r.cargar('e1')
+  const p = d.planes.find((x) => x.id === planId)
+  return (p && periodoRelativo(p, d.ciclos.find((c) => c.id === cicloId)!.cierre, 0)?.desde) ?? '2000-01-01'
+}
 const tasa = { fecha: desdeHoy(-1), valor: 40, fuente: 'Publicación del BCV consultada para la prueba' }
 
 describe('cálculo definitivo', () => {
   it('solo RR. HH. calcula, nunca su propio bono, y no duplica', async () => {
     const r = repo()
-    await expect(r.calcularBonos('e6', 'pb-desempeno', 'c-trimestre', ['e11'])).rejects.toThrow(/Recursos Humanos/)
-    await expect(r.calcularBonos('e1', 'pb-desempeno', 'c-trimestre', ['e6'])).rejects.toThrow(/ya tiene un cálculo definitivo/)
-    await expect(r.calcularBonos('e1', 'pb-2025', 'c-trimestre', ['e6'])).rejects.toThrow(/plan activo/)
-    await expect(r.calcularBonos('e1', 'pb-tecnologia', 'c-trimestre', ['e5'])).rejects.toThrow(/no aplica/)
+    await expect(r.calcularBonos('e6', 'pb-desempeno', await ini(r, 'pb-desempeno', 'c-trimestre'), ['e11'])).rejects.toThrow(/Recursos Humanos/)
+    await expect(r.calcularBonos('e1', 'pb-desempeno', await ini(r, 'pb-desempeno', 'c-trimestre'), ['e6'])).rejects.toThrow(/ya tiene un cálculo definitivo/)
+    await expect(r.calcularBonos('e1', 'pb-2025', await ini(r, 'pb-2025', 'c-trimestre'), ['e6'])).rejects.toThrow(/plan activo/)
+    await expect(r.calcularBonos('e1', 'pb-tecnologia', await ini(r, 'pb-tecnologia', 'c-trimestre'), ['e5'])).rejects.toThrow(/no aplica/)
     const r2 = repo((d) => { d.empleados = d.empleados.map((e) => (e.id === 'e1' ? { ...e, supervisorId: 'e6' } : e)) })
-    await expect(r2.calcularBonos('e1', 'pb-desempeno', 'c-trimestre', ['e1'])).rejects.toThrow(/propio bono/)
+    await expect(r2.calcularBonos('e1', 'pb-desempeno', await ini(r2, 'pb-desempeno', 'c-trimestre'), ['e1'])).rejects.toThrow(/propio bono/)
   })
 
   it('no calcula en definitivo con datos incompletos y es todo o nada', async () => {
     const r = repo()
-    await expect(r.calcularBonos('e1', 'pb-desempeno', 'c-mes', ['e3'])).rejects.toThrow(/Faltan datos para Camila Torres/)
+    await expect(r.calcularBonos('e1', 'pb-desempeno', await ini(r, 'pb-desempeno', 'c-mes'), ['e3'])).rejects.toThrow(/Faltan datos para Camila Torres/)
     const antes = (await bonos(r)).length
-    await expect(r.calcularBonos('e1', 'pb-tecnologia', 'c-trimestre', ['e11', 'e2'])).rejects.toThrow(/Faltan datos para Luis/)
+    await expect(r.calcularBonos('e1', 'pb-tecnologia', await ini(r, 'pb-tecnologia', 'c-trimestre'), ['e11', 'e2'])).rejects.toThrow(/Faltan datos para Luis/)
     expect((await bonos(r)).length).toBe(antes)
   })
 
   it('congela el plan y la tasa: cambios posteriores no alteran el resultado', async () => {
     const r = repo()
     await r.registrarTasa('e1', tasa)
-    await r.calcularBonos('e1', 'pb-tecnologia', 'c-trimestre', ['e11'])
+    await r.calcularBonos('e1', 'pb-tecnologia', await ini(r, 'pb-tecnologia', 'c-trimestre'), ['e11'])
     const b = (await bonos(r)).find((x) => x.planId === 'pb-tecnologia')!
     expect(b).toMatchObject({ estado: 'Calculado', calculadoPor: 'e1', tasa: { valor: 40 } })
     expect(b.calculo.montoBs).toBe(b.calculo.montoUsd! * 40)
@@ -54,8 +61,8 @@ describe('cálculo definitivo', () => {
   it('el monto no se puede manipular: siempre lo calcula el motor', async () => {
     const r = repo()
     const ataque = ['e11', { monto: 99999 }] as unknown as string[]
-    await expect(r.calcularBonos('e1', 'pb-tecnologia', 'c-trimestre', ataque)).rejects.toThrow()
-    await r.calcularBonos('e1', 'pb-tecnologia', 'c-trimestre', ['e11'])
+    await expect(r.calcularBonos('e1', 'pb-tecnologia', await ini(r, 'pb-tecnologia', 'c-trimestre'), ataque)).rejects.toThrow()
+    await r.calcularBonos('e1', 'pb-tecnologia', await ini(r, 'pb-tecnologia', 'c-trimestre'), ['e11'])
     const b = (await bonos(r)).find((x) => x.planId === 'pb-tecnologia')!
     expect(b.calculo.monto).toBeLessThanOrEqual(200)
     expect(Object.keys(r).some((k) => /monto/i.test(k))).toBe(false)
@@ -65,7 +72,7 @@ describe('cálculo definitivo', () => {
     const r = repo()
     await expect(r.anularBono('e1', 'bn4', 'corto')).rejects.toThrow(/al menos 10/)
     await r.anularBono('e1', 'bn4', 'El plan se aplicó con datos de un ciclo equivocado.')
-    await r.calcularBonos('e1', 'pb-desempeno', 'c-trimestre', ['e6'])
+    await r.calcularBonos('e1', 'pb-desempeno', await ini(r, 'pb-desempeno', 'c-trimestre'), ['e6'])
     const lista = (await bonos(r)).filter((b) => b.empleadoId === 'e6' && b.planId === 'pb-desempeno')
     expect(lista.map((b) => b.estado).sort()).toEqual(['Anulado', 'Calculado'])
     expect(lista.find((b) => b.estado === 'Calculado')!.reemplazaA).toBe('bn4')
@@ -74,21 +81,22 @@ describe('cálculo definitivo', () => {
   })
 
   it('un mismo reconocimiento no alimenta dos planes del mismo período', async () => {
-    const r = repo()
-    await r.calcularBonos('e1', 'pb-reconocimientos', 'c-trimestre', ['e6'])
+    // Se vuelve trimestral para poder cerrarlo en definitivo junto con el plan combinado.
+    const r = repo((d) => { d.planes = d.planes.map((p) => (p.id === 'pb-reconocimientos' ? { ...p, periodicidad: 'Trimestral' } : p)) })
+    await r.calcularBonos('e1', 'pb-reconocimientos', await ini(r, 'pb-reconocimientos', 'c-trimestre'), ['e6'])
     expect((await bonos(r)).find((b) => b.planId === 'pb-reconocimientos')!.usos).toEqual(['distincion:dz5'])
-    await r.verificarCondicion('e1', { planId: 'pb-combinado', condicionId: 'pb-combinado-c3', empleadoId: 'e6', cicloId: 'c-trimestre', cumple: true, nota: 'Informe recibido.' })
+    await r.verificarCondicion('e1', { planId: 'pb-combinado', condicionId: 'pb-combinado-c3', empleadoId: 'e6', periodo: await ini(r, 'pb-combinado'), cumple: true, nota: 'Informe recibido.' })
     const d = await r.cargar('e1')
     const { calcularBono, contextoDe, copiaPlan } = await import('@/dominio/bonos')
-    const ctx = contextoDe(d, d.empleados.find((e) => e.id === 'e6')!, d.ciclos.find((c) => c.id === 'c-trimestre')!, 'pb-combinado', hoy())
+    const ctx = contextoDe(d, d.empleados.find((e) => e.id === 'e6')!, periodoRelativo(d.planes.find((p) => p.id === 'pb-combinado')!, d.ciclos.find((c) => c.id === 'c-trimestre')!.cierre, 0)!, 'pb-combinado', hoy())
     const combinado = calcularBono(copiaPlan(d.planes.find((p) => p.id === 'pb-combinado')!), ctx, 'Estimación')
     expect(combinado.variables.find((v) => v.tipo === 'Reconocimientos ordinarios')).toMatchObject({ cumplimiento: 0, excluidos: ['distincion:dz5'] })
   })
 })
 
 describe('aprobación', () => {
-  it('con una sola persona en RR. HH. puede aprobar quien calculó, y queda registrado', async () => {
-    const r = repo()
+  it('con una sola persona activa en RR. HH. puede aprobar quien calculó, y queda registrado', async () => {
+    const r = repo((d) => { d.empleados = d.empleados.map((e) => (e.id === 'e12' ? { ...e, activo: false } : e)) })
     await r.avanzarBono('e1', 'bn4', 'revisar', '')
     await r.avanzarBono('e1', 'bn4', 'aprobar', '')
     const b = (await bonos(r)).find((x) => x.id === 'bn4')!
@@ -100,11 +108,12 @@ describe('aprobación', () => {
     const estricta = repo((d) => { d.configuracion.bonos.separacionEstricta = true })
     await estricta.avanzarBono('e1', 'bn4', 'revisar', '')
     await expect(estricta.avanzarBono('e1', 'bn4', 'aprobar', '')).rejects.toThrow(/distinta de quien calculó/)
-    const r = repo(dosRRHH)
+    // La demostración ya tiene dos personas en RR. HH.: Valeria (e1) y Martín (e12).
+    const r = repo()
     await r.avanzarBono('e1', 'bn4', 'revisar', '')
     await expect(r.avanzarBono('e1', 'bn4', 'aprobar', '')).rejects.toThrow(/distinta/)
-    await r.avanzarBono('e7', 'bn4', 'aprobar', '')
-    expect((await bonos(r)).find((x) => x.id === 'bn4')).toMatchObject({ estado: 'Aprobado', aprobadoPor: 'e7', calculadoPor: 'e1' })
+    await r.avanzarBono('e12', 'bn4', 'aprobar', '')
+    expect((await bonos(r)).find((x) => x.id === 'bn4')).toMatchObject({ estado: 'Aprobado', aprobadoPor: 'e12', calculadoPor: 'e1' })
   })
 
   it('nadie aprueba ni paga su propio bono', async () => {
@@ -119,7 +128,7 @@ describe('aprobación', () => {
 
   it('respeta los estados: rechazar con justificación y pagar solo lo aprobado', async () => {
     const r = repo()
-    await expect(r.avanzarBono('e1', 'bn4', 'aprobar', '')).rejects.toThrow(/no admite/)
+    await expect(r.avanzarBono('e12', 'bn4', 'aprobar', '')).rejects.toThrow(/no admite/)
     await expect(r.registrarPago('e1', 'bn4', 'NOM-1', hoy())).rejects.toThrow(/aprobado/)
     await r.avanzarBono('e1', 'bn3', 'rechazar', 'x').catch(() => undefined)
     await expect(r.avanzarBono('e1', 'bn3', 'rechazar', 'corto')).rejects.toThrow(/al menos 10/)
@@ -129,6 +138,30 @@ describe('aprobación', () => {
     await expect(r.registrarPago('e1', 'bn2', 'NOM-0001', desdeHoy(3))).rejects.toThrow(/futura/)
     await r.registrarPago('e1', 'bn2', 'NOM-0001', hoy())
     expect((await bonos(r)).find((x) => x.id === 'bn2')).toMatchObject({ estado: 'Pago registrado', pago: { referencia: 'NOM-0001' } })
+  })
+})
+
+describe('ajustes de pagos registrados', () => {
+  it('agrega ajustes auditados sin tocar el pago original', async () => {
+    const r = repo()
+    const original = structuredClone((await bonos(r)).find((x) => x.id === 'bn1')!)
+    await expect(r.ajustarPago('e6', 'bn1', { tipo: 'Corrección de datos del pago', monto: null, referencia: 'NOM-1', motivo: 'Referencia mal escrita' })).rejects.toThrow(/Recursos Humanos/)
+    await expect(r.ajustarPago('e1', 'bn2', { tipo: 'Corrección de datos del pago', monto: null, referencia: 'NOM-1', motivo: 'El bono aún no tiene pago' })).rejects.toThrow(/pago registrado/)
+    await expect(r.ajustarPago('e1', 'bn1', { tipo: 'Corrección de datos del pago', monto: 10, referencia: 'NOM-1', motivo: 'Intento de cambiar el monto' })).rejects.toThrow(/no cambia montos/)
+    await expect(r.ajustarPago('e1', 'bn1', { tipo: 'Pago complementario', monto: 1, referencia: 'NOM-1', motivo: 'Supera el monto máximo del plan' })).rejects.toThrow(/monto máximo/)
+    await expect(r.ajustarPago('e1', 'bn1', { tipo: 'Corrección de datos del pago', monto: null, referencia: 'NOM-1', motivo: 'corto' })).rejects.toThrow(/al menos 10/)
+    await r.ajustarPago('e1', 'bn1', { tipo: 'Corrección de datos del pago', monto: null, referencia: 'NOM-2026-Q-0143', motivo: 'La referencia original tenía un dígito errado.' })
+    const despues = (await bonos(r)).find((x) => x.id === 'bn1')!
+    expect(despues.pago).toEqual(original.pago)
+    expect(despues.calculo).toEqual(original.calculo)
+    expect(despues.ajustes).toEqual([expect.objectContaining({ tipo: 'Corrección de datos del pago', referencia: 'NOM-2026-Q-0143', actorId: 'e1' })])
+    expect(despues.historial.at(-1)?.accion).toBe('Ajuste: corrección de datos del pago')
+  })
+
+  it('un pago complementario respeta el monto máximo', async () => {
+    const r = repo((d) => { d.bonos = d.bonos.map((b) => (b.id === 'bn2' ? { ...b, estado: 'Pago registrado', pago: { fecha: hoy(), referencia: 'NOM-9', actorId: 'e1' } } : b)) })
+    await r.ajustarPago('e1', 'bn2', { tipo: 'Pago complementario', monto: 60, referencia: 'NOM-10', motivo: 'Diferencia por recálculo aprobado.' })
+    await expect(r.ajustarPago('e1', 'bn2', { tipo: 'Pago complementario', monto: 31, referencia: 'NOM-11', motivo: 'Otro complemento que excede el tope' })).rejects.toThrow(/monto máximo/)
   })
 })
 
@@ -157,7 +190,7 @@ describe('tasas, planes y verificaciones', () => {
 
   it('las condiciones específicas las verifica RR. HH., nunca para sí misma', async () => {
     const r = repo()
-    const v = { planId: 'pb-combinado', condicionId: 'pb-combinado-c3', empleadoId: 'e6', cicloId: 'c-trimestre', cumple: true, nota: 'Informe recibido.' }
+    const v = { planId: 'pb-combinado', condicionId: 'pb-combinado-c3', empleadoId: 'e6', periodo: await ini(r, 'pb-combinado'), cumple: true, nota: 'Informe recibido.' }
     await expect(r.verificarCondicion('e6', v)).rejects.toThrow(/Recursos Humanos/)
     await expect(r.verificarCondicion('e1', { ...v, empleadoId: 'e1' })).rejects.toThrow(/propio bono/)
     await expect(r.verificarCondicion('e1', { ...v, condicionId: 'pb-combinado-c1' })).rejects.toThrow(/no existe/)

@@ -4,8 +4,8 @@ import { Encabezado, Etiqueta, Indicador, Vacio } from '@/componentes/Basicos'
 import { useSesion, useUsuario } from '@/contexto/sesion'
 import { conMonto, reconocimientosDe, tasaVigente } from '@/dominio/bonos'
 import { formatear, hoy } from '@/utilidades/fechas'
-import { AvisoIncentivos, Desglose } from './comunes'
-import { bs, cicloPredeterminado, porc, useFilas, usd } from './formato'
+import { AvisoIncentivos, Desglose, SelectorRelativo } from './comunes'
+import { bs, porc, useFilas, usd, type Relativo } from './formato'
 
 const INSIGNIAS = [
   { tipo: 'Inducción completada', icono: Medal },
@@ -17,8 +17,8 @@ const INSIGNIAS = [
 export function Billetera() {
   const d = useSesion()
   const usuario = useUsuario()
-  const [cicloId, setCicloId] = useState(() => cicloPredeterminado(d.ciclos))
-  const filas = useFilas(cicloId, [usuario])
+  const [relativo, setRelativo] = useState<Relativo>(0)
+  const filas = useFilas(relativo, [usuario])
   const reconocimientos = reconocimientosDe(usuario.id, d).filter((r) => r.estado === 'Validado')
   const mes = hoy().slice(0, 7)
   const anio = hoy().slice(0, 4)
@@ -26,7 +26,6 @@ export function Billetera() {
   const aprobado = propios.filter(conMonto).reduce((s, b) => s + (b.calculo.montoUsd ?? 0), 0)
   const estimado = filas.filter((f) => !f.bono && f.estimacion.estado === 'Elegible').reduce((s, f) => s + (f.estimacion.montoUsd ?? 0), 0)
   const tasa = tasaVigente(d.tasas, hoy())
-  const ciclo = (id: string) => d.ciclos.find((c) => c.id === id)
 
   return (
     <>
@@ -50,14 +49,14 @@ export function Billetera() {
       <section className="tarjeta separada" aria-labelledby="titulo-metas">
         <div className="titulo-tarjeta">
           <h2 id="titulo-metas" className="subtitulo">Mis metas por plan</h2>
-          <select aria-label="Período" value={cicloId} onChange={(e) => setCicloId(e.target.value)}>{d.ciclos.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>
+          <SelectorRelativo valor={relativo} cambiar={setRelativo} />
         </div>
         {!tasa && <p className="nota">Recursos Humanos aún no registra una tasa BCV: los montos se muestran solo en la moneda del plan.</p>}
         {filas.length === 0 ? <Vacio titulo="Sin planes" texto="No hay planes de bonos que te apliquen en este período." /> : (
           <div className="pila">{filas.map((f) => (
             <article key={f.plan.id} className="plan-billetera">
-              <div className="titulo-tarjeta"><h3>{f.plan.nombre}</h3><Etiqueta valor={f.estado} /></div>
-              <p className="suave">{f.plan.descripcion}</p>
+              <div className="titulo-tarjeta"><h3>{f.plan.nombre}</h3><div className="botones"><Etiqueta valor={f.estado} />{(f.bono?.calculo ?? f.estimacion).metaMonetaria === 'Meta no alcanzada' && <Etiqueta valor="Meta no alcanzada" />}</div></div>
+              <p className="suave">{f.plan.descripcion} <small>{f.periodo.etiqueta}</small></p>
               <ul className="metas">{(f.bono?.calculo ?? f.estimacion).variables.map((v) => (
                 <li key={v.variableId}>
                   <span>{v.tipo} <small>({porc(v.peso)})</small></span>
@@ -82,7 +81,7 @@ export function Billetera() {
           {propios.length === 0 ? <Vacio titulo="Sin incentivos" texto="Tus cálculos definitivos aparecerán aquí." /> : (
             <ul className="lista">{propios.map((b) => (
               <li key={b.id}>
-                <div><strong>{b.plan.nombre}</strong><small>{ciclo(b.cicloId)?.nombre} · {usd(b.calculo.montoUsd)} · {bs(b.calculo.montoBs)}</small>{b.pago && <small>Pago registrado el {formatear(b.pago.fecha)}</small>}</div>
+                <div><strong>{b.plan.nombre}</strong><small>{b.periodo.etiqueta} · {usd(b.calculo.montoUsd)} · {bs(b.calculo.montoBs)}</small>{b.pago && <small>Pago registrado el {formatear(b.pago.fecha)}</small>}</div>
                 <Etiqueta valor={b.estado} />
               </li>))}
             </ul>)}

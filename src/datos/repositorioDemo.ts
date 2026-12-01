@@ -9,7 +9,7 @@ import {
 import {
   calcular, copiaDe, definitiva, matrizSugerida, transicionEvaluacion, validarCiclo, validarEnvio, validarMatriz, validarObjetivo, validarValores,
 } from '@/dominio/desempeno'
-import { calcularBono, contextoDe, copiaPlan, errorSeparacion, planAplica, tasaVigente, transicionBono, usosDe, validarPlanBono, validarTasa } from '@/dominio/bonos'
+import { calcularBono, contextoDe, copiaPlan, errorSeparacion, periodosDe, planAplica, tasaVigente, transicionBono, usosDe, validarPlanBono, validarTasa } from '@/dominio/bonos'
 import { datosVisibles, esGestor, validarSupervisor } from '@/dominio/permisos'
 import { validarPlan, validarSolicitud } from '@/dominio/solicitudes'
 import type { Bono, Borrador, Datos, Distincion, Empleado, Evaluacion, Evento, RutaInduccion, Solicitud } from '@/tipos'
@@ -471,32 +471,33 @@ export function crearRepositorioDemo(inicial: Datos = crearDatosDemo()): Reposit
       const plan = datos.planes.find((x) => x.id === v.planId)
       if (!plan?.condiciones.some((c) => c.id === v.condicionId && c.tipo === 'Condición específica')) throw new ErrorPortal('La condición no existe en el plan.')
       empleadoActivo(v.empleadoId)
-      if (!datos.ciclos.some((c) => c.id === v.cicloId)) throw new ErrorPortal('El período no existe.')
+      if (!periodosDe(plan).some((x) => x.desde === v.periodo)) throw new ErrorPortal('El período no existe en el plan.')
       if (v.nota.trim().length < 5) throw new ErrorPortal('Explica cómo verificaste la condición (al menos 5 caracteres).')
       datos.verificaciones = [...datos.verificaciones, { ...v, nota: v.nota.trim(), id: crypto.randomUUID(), actorId: yo.id, fecha: ahora() }]
     },
 
-    async calcularBonos(usuarioId, planId, cicloId, empleadoIds) {
+    async calcularBonos(usuarioId, planId, inicioPeriodo, empleadoIds) {
       const yo = gestor(usuarioId)
       const plan = datos.planes.find((x) => x.id === planId)
       if (plan?.estado !== 'Activa') throw new ErrorPortal('Selecciona un plan activo.')
-      const ciclo = datos.ciclos.find((c) => c.id === cicloId)
-      if (!ciclo) throw new ErrorPortal('Selecciona un período.')
+      // El período lo determina la periodicidad del plan.
+      const periodo = periodosDe(plan).find((x) => x.desde === inicioPeriodo)
+      if (!periodo) throw new ErrorPortal('Selecciona un período del plan.')
       if (!empleadoIds.length) throw new ErrorPortal('Selecciona al menos una persona.')
       const tasa = tasaVigente(datos.tasas, hoy())
       // Se valida todo antes de guardar: el cálculo es completo o no se hace.
       const nuevos = [...new Set(empleadoIds)].map((id) => {
         const e = empleadoActivo(id)
         if (e.id === yo.id) throw new ErrorPortal('No puedes calcular tu propio bono.')
-        if (!planAplica(plan, e, ciclo)) throw new ErrorPortal(`El plan no aplica a ${e.nombre} en este período.`)
-        const previos = datos.bonos.filter((b) => b.planId === planId && b.cicloId === cicloId && b.empleadoId === id)
+        if (!planAplica(plan, e, periodo)) throw new ErrorPortal(`El plan no aplica a ${e.nombre} en este período.`)
+        const previos = datos.bonos.filter((b) => b.planId === planId && b.periodo.desde === periodo.desde && b.empleadoId === id)
         if (previos.some((b) => b.estado !== 'Anulado')) throw new ErrorPortal(`${e.nombre} ya tiene un cálculo definitivo de este plan en el período. Anúlalo con justificación para recalcular.`)
         // El sistema calcula siempre el monto; nadie puede escribirlo.
-        const calculo = calcularBono(copiaPlan(plan), contextoDe(datos, e, ciclo, planId, hoy()), 'Definitivo')
+        const calculo = calcularBono(copiaPlan(plan), contextoDe(datos, e, periodo, planId, hoy()), 'Definitivo')
         if (calculo.estado === 'Pendiente de datos') throw new ErrorPortal(`Faltan datos para ${e.nombre}: ${calculo.faltantes[0]}`)
         const anterior = previos.sort((a, b) => b.calculadoEn.localeCompare(a.calculadoEn))[0]
         const b: Bono = {
-          id: crypto.randomUUID(), planId, cicloId, empleadoId: id, plan: copiaPlan(plan), calculo, tasa, usos: calculo.estado === 'Elegible' ? usosDe(calculo) : [],
+          id: crypto.randomUUID(), planId, periodo, empleadoId: id, ajustes: [], plan: copiaPlan(plan), calculo, tasa, usos: calculo.estado === 'Elegible' ? usosDe(calculo) : [],
           estado: calculo.estado === 'Elegible' ? 'Calculado' : 'No elegible', calculadoPor: yo.id, calculadoEn: ahora(), historial: [],
           ...(anterior ? { reemplazaA: anterior.id } : {}),
         }
@@ -545,6 +546,24 @@ export function crearRepositorioDemo(inicial: Datos = crearDatosDemo()): Reposit
       b.estado = 'Anulado'
       // Al anular, sus objetivos y reconocimientos quedan libres; el resultado histórico se conserva.
       anotarBono(b, yo.id, 'Bono anulado', motivo.trim())
+    },
+
+    // Ajustes posteriores a un pago: se agregan con su justificación; el registro original no se toca.
+    async ajustarPago(usuarioId, id, ajuste) {
+      const yo = gestor(usuarioId)
+      const b = bono(id)
+      const error = errorSeparacion(b, yo.id, 'pagar', personasRRHH(), false)
+      if (error) throw new ErrorPortal(error)
+      if (b.estado !== 'Pago registrado') throw new ErrorPortal('Solo se ajusta un bono con pago registrado.')
+      if (ajuste.motivo.trim().length < 10) throw new ErrorPortal('Justifica el ajuste con al menos 10 caracteres.')
+      if (ajuste.referencia.trim().length < 4) throw new ErrorPortal('Indica la referencia del ajuste (al menos 4 caracteres).')
+      if (ajuste.tipo === 'Pago complementario') {
+        const pagado = (b.calculo.monto ?? 0) + b.ajustes.reduce((s, x) => s + (x.monto ?? 0), 0)
+        if (ajuste.monto === null || !Number.isFinite(ajuste.monto) || ajuste.monto <= 0) throw new ErrorPortal('El pago complementario debe ser mayor que 0.')
+        if (pagado + ajuste.monto > b.plan.montoMaximo + 1e-9) throw new ErrorPortal('El total pagado no puede superar el monto máximo del plan.')
+      } else if (ajuste.monto !== null) throw new ErrorPortal('Una corrección de datos no cambia montos.')
+      b.ajustes = [...b.ajustes, { ...ajuste, referencia: ajuste.referencia.trim(), motivo: ajuste.motivo.trim(), fecha: ahora(), actorId: yo.id }]
+      anotarBono(b, yo.id, `Ajuste: ${ajuste.tipo.toLowerCase()}`, `${ajuste.monto !== null ? `${ajuste.monto} ${b.plan.moneda}. ` : ''}${ajuste.motivo.trim()} (el registro original se conserva)`)
     },
 
     async proponerReconocimiento(usuarioId, d) {

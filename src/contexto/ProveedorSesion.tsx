@@ -107,6 +107,7 @@ export function ProveedorSesion({ children, repositorio = repositorioPredetermin
     avanzarBono: como(repositorio.avanzarBono),
     registrarPago: como(repositorio.registrarPago),
     anularBono: como(repositorio.anularBono),
+    ajustarPago: como(repositorio.ajustarPago),
     proponerReconocimiento: como(repositorio.proponerReconocimiento),
     revisarReconocimiento: como(repositorio.revisarReconocimiento),
     anularDistincion: como(repositorio.anularDistincion),

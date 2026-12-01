@@ -66,6 +66,7 @@ const ESTILOS: Record<string, [string, LucideIcon]> = {
   'Estimación': ['ambar', BarChart3],
   Definitivo: ['marino', Candado],
   Provisional: ['ambar', Clock3],
+  'Meta no alcanzada': ['ambar', CircleMinus],
   'Simulación': ['ambar', FilePen],
   Enviada: ['azul', Send],
   Devuelta: ['rojo', Undo2],

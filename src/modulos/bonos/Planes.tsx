@@ -57,12 +57,13 @@ function Editor({ inicial, cerrar }: { inicial: PlanBono; cerrar: () => void }) 
         <p className={total === 100 ? 'nota' : 'alerta'} aria-live="polite">Suma de ponderaciones: <strong>{porc(total)}</strong>{total === 100 ? ': correcta.' : '. Debe ser exactamente 100 % para activar el plan.'}</p>
         {p.variables.map((v, i) => (
           <div key={v.id} className="fila-editor">
-            <Campo etiqueta={`Variable ${i + 1}`}><select value={v.tipo} onChange={(e) => setVar(i, { tipo: e.target.value as TipoVariable, meta: necesitaMeta(e.target.value as TipoVariable) ? 1 : null })}>{TIPOS_VARIABLE.map((t) => <option key={t}>{t}</option>)}</select></Campo>
+            <Campo etiqueta={`Variable ${i + 1}`}><select value={v.tipo} onChange={(e) => setVar(i, { tipo: e.target.value as TipoVariable, meta: necesitaMeta(e.target.value as TipoVariable) ? 1 : null, penalizacion: e.target.value === 'Puntualidad' ? 25 : null })}>{TIPOS_VARIABLE.map((t) => <option key={t}>{t}</option>)}</select></Campo>
             <Campo etiqueta="Ponderación (%)"><input type="number" min={0} max={100} value={v.peso || ''} onChange={(e) => setVar(i, { peso: Number(e.target.value) })} /></Campo>
             {necesitaMeta(v.tipo) && <Campo etiqueta={v.tipo === 'Puntualidad' ? 'Retardos tolerados' : 'Cantidad para el 100 %'}><input type="number" min={0} max={50} value={v.meta ?? ''} onChange={(e) => setVar(i, { meta: n(e.target.value) })} /></Campo>}
+            {v.tipo === 'Puntualidad' && <Campo etiqueta="Puntos que resta cada retardo"><input type="number" min={1} max={50} value={v.penalizacion ?? ''} onChange={(e) => setVar(i, { penalizacion: n(e.target.value) })} /></Campo>}
             {p.variables.length > 1 && <button type="button" className="icono alineado" aria-label={`Quitar variable ${i + 1}`} onClick={() => setP({ ...p, variables: p.variables.filter((_, j) => j !== i) })}><Trash2 size={16} /></button>}
           </div>))}
-        {p.variables.length < 6 && <button type="button" className="enlace-boton" onClick={() => setP({ ...p, variables: [...p.variables, { id: uid(), tipo: 'Desempeño', peso: 0, meta: null }] })}><Plus size={14} aria-hidden />Agregar variable</button>}
+        {p.variables.length < 6 && <button type="button" className="enlace-boton" onClick={() => setP({ ...p, variables: [...p.variables, { id: uid(), tipo: 'Desempeño', peso: 0, meta: null, penalizacion: null }] })}><Plus size={14} aria-hidden />Agregar variable</button>}
         <p className="nota secundaria">Puntualidad usa solo retardos registrados por RR. HH., cada uno una vez y en un solo bono del período. Nunca se leen reposos, permisos ni vacaciones, y ningún resultado descuenta remuneraciones ya devengadas.</p>
 
         <h3 className="subtitulo">Condiciones obligatorias</h3>
@@ -109,7 +110,7 @@ export function PlanesBono() {
   const nombre = (id: string) => empleados.find((e) => e.id === id)?.nombre ?? 'Sin nombre'
   const nuevo = (): PlanBono => ({
     id: '', nombre: '', descripcion: '', alcance: 'General', departamento: null, cargo: null, empleadoId: null, periodicidad: 'Trimestral',
-    vigenciaDesde: hoy(), vigenciaHasta: desdeHoy(365), montoMaximo: 100, moneda: 'USD', variables: [{ id: uid(), tipo: 'Desempeño', peso: 100, meta: null }],
+    vigenciaDesde: hoy(), vigenciaHasta: desdeHoy(365), montoMaximo: 100, moneda: 'USD', variables: [{ id: uid(), tipo: 'Desempeño', peso: 100, meta: null, penalizacion: null }],
     condiciones: [], modalidad: 'Proporcional', metaFija: null, escala: [], redondeo: 'Unidad', modoRedondeo: 'Hacia abajo',
     revisor: 'Recursos Humanos', aprobador: 'Recursos Humanos (otra persona)', estado: 'Borrador', version: 1, actualizada: hoy(),
   })
@@ -132,7 +133,7 @@ export function PlanesBono() {
             <p className="suave">{p.descripcion}</p>
             <small>{alcanceDe(p, nombre)} · {p.periodicidad} · vigente del {formatear(p.vigenciaDesde)} al {formatear(p.vigenciaHasta)} · versión {p.version}</small>
             <p><strong>Hasta {p.moneda === 'USD' ? usd(p.montoMaximo) : `${p.montoMaximo.toLocaleString('es-VE')} Bs.`}</strong> · {p.modalidad}{p.modalidad === 'Escala' ? ` (${p.escala.map((t) => `≥${t.desde} %: ${t.porcentaje} %`).join(', ')})` : p.modalidad === 'Monto fijo' ? ` desde ${p.metaFija} %` : ''} · redondeo a la {p.redondeo.toLowerCase()}, {p.modoRedondeo.toLowerCase()}</p>
-            <ul className="plantilla-etapas">{p.variables.map((v) => <li key={v.id}><b>{porc(v.peso)}</b> {v.tipo}{v.meta !== null ? ` (${v.tipo === 'Puntualidad' ? `tolerancia ${v.meta}` : `meta ${v.meta}`})` : ''}</li>)}</ul>
+            <ul className="plantilla-etapas">{p.variables.map((v) => <li key={v.id}><b>{porc(v.peso)}</b> {v.tipo}{v.meta !== null ? ` (${v.tipo === 'Puntualidad' ? `tolerancia ${v.meta}, −${v.penalizacion} por retardo` : `meta ${v.meta}`})` : ''}</li>)}</ul>
             {p.condiciones.length > 0 && <small>Condiciones: {p.condiciones.map((c) => c.descripcion).join(' · ')}</small>}
             <div className="botones">
               {p.estado !== 'Archivada' && <button type="button" className="boton compacto secundario" onClick={() => setEditar(structuredClone(p))}><Pencil size={16} aria-hidden />Editar</button>}

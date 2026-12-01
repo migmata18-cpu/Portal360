@@ -1,4 +1,4 @@
-import { ArrowLeft, BadgeCheck, Ban, Calculator, CircleCheck, ClipboardCheck, Coins, Landmark, Scale, Send, Users, Wallet, XCircle } from 'lucide-react'
+import { ArrowLeft, BadgeCheck, Ban, Calculator, FilePen, CircleCheck, ClipboardCheck, Coins, Landmark, Scale, Send, Users, Wallet, XCircle } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, NavLink, useParams, useSearchParams } from 'react-router'
 import { Buscador, Campo, Encabezado, ErrorFormulario, Etiqueta, Filtro, Indicador, Persona, Vacio } from '@/componentes/Basicos'
@@ -6,13 +6,13 @@ import { Modal } from '@/componentes/Modal'
 import { useSesion, useUsuario } from '@/contexto/sesion'
 import { useEnvio } from '@/contexto/useEnvio'
 import { DEPARTAMENTOS } from '@/datos/catalogos'
-import { calcularBono, conMonto, contextoDe, copiaPlan, ESTADOS_BONO, planAplica, tasaVigente, validarTasa } from '@/dominio/bonos'
+import { calcularBono, conMonto, contextoDe, copiaPlan, ESTADOS_BONO, periodoRelativo, periodosDe, planAplica, tasaVigente, validarTasa } from '@/dominio/bonos'
 import { useNombreActor } from '@/modulos/induccion/useNombreActor'
-import type { Bono, Calculo } from '@/tipos'
+import type { Bono, Calculo, TipoAjuste } from '@/tipos'
 import { formatear, formatearHora, hoy } from '@/utilidades/fechas'
 import { normalizar } from '@/utilidades/texto'
-import { AvisoIncentivos, Desglose } from './comunes'
-import { bs, cicloPredeterminado, porc, useFilas, usd, type Fila } from './formato'
+import { AvisoIncentivos, Desglose, SelectorRelativo } from './comunes'
+import { bs, porc, useFilas, usd, type Fila, type Relativo } from './formato'
 
 export function SubnavBonos() {
   const { distinciones } = useSesion()
@@ -28,14 +28,6 @@ export function SubnavBonos() {
   )
 }
 
-function SelectorCiclo({ valor, cambiar }: { valor: string; cambiar: (v: string) => void }) {
-  const { ciclos } = useSesion()
-  return (
-    <select aria-label="Período" value={valor} onChange={(e) => cambiar(e.target.value)}>
-      {ciclos.map((c) => <option key={c.id} value={c.id}>{c.nombre} ({formatear(c.inicio)} al {formatear(c.cierre)})</option>)}
-    </select>
-  )
-}
 
 function RegistrarTasa({ cerrar }: { cerrar: () => void }) {
   const { registrarTasa, avisar } = useSesion()
@@ -72,11 +64,11 @@ const presupuesto = (filas: Fila[]) => filas.reduce((s, f) => s + (f.estado === 
 
 export function DashboardBonos() {
   const d = useSesion()
-  const [cicloId, setCicloId] = useState(() => cicloPredeterminado(d.ciclos))
+  const [relativo, setRelativo] = useState<Relativo>(-1)
   const [tasa, setTasa] = useState(false)
-  const filas = useFilas(cicloId)
+  const filas = useFilas(relativo)
   const vigente = tasaVigente(d.tasas, hoy())
-  const aprobado = d.bonos.filter((b) => b.cicloId === cicloId && conMonto(b)).reduce((s, b) => s + (b.calculo.montoUsd ?? 0), 0)
+  const aprobado = filas.filter((f) => f.bono && conMonto(f.bono)).reduce((s, f) => s + (f.bono!.calculo.montoUsd ?? 0), 0)
   const porDepto = DEPARTAMENTOS.map((dep) => {
     const fs = filas.filter((f) => f.empleado.departamento === dep)
     return { dep, personas: new Set(fs.map((f) => f.empleado.id)).size, estimado: presupuesto(fs), aprobado: fs.filter((f) => f.bono && conMonto(f.bono)).reduce((s, f) => s + (f.bono!.calculo.montoUsd ?? 0), 0) }
@@ -94,7 +86,7 @@ export function DashboardBonos() {
           ? <p>Tasa vigente: <strong>{vigente.valor.toLocaleString('es-VE')} Bs./USD</strong> desde el {formatear(vigente.fecha)}. Fuente: {vigente.fuente}.</p>
           : <p><strong>Sin tasa BCV registrada.</strong> Los montos se muestran solo en la moneda de cada plan hasta que registres una tasa con su fuente.</p>}
       </section>
-      <div className="filtros"><SelectorCiclo valor={cicloId} cambiar={setCicloId} /></div>
+      <div className="filtros"><SelectorRelativo valor={relativo} cambiar={setRelativo} /><span className="suave">Cada plan usa los períodos que fija su periodicidad.</span></div>
       <section className="indicadores" aria-label="Indicadores de incentivos">
         <Indicador titulo="Planes activos" valor={d.planes.filter((p) => p.estado === 'Activa').length} detalle={`${d.planes.length} planes en total`} icono={ClipboardCheck} />
         <Indicador titulo="Elegibles" valor={filas.filter((f) => f.estado === 'Elegible' || f.estado === 'Calculado').length} detalle={`de ${filas.length} combinaciones plan y persona`} icono={Users} />
@@ -119,7 +111,7 @@ export function DashboardBonos() {
 export function ResultadosBonos() {
   const d = useSesion()
   const usuario = useUsuario()
-  const [cicloId, setCicloId] = useState(() => cicloPredeterminado(d.ciclos))
+  const [relativo, setRelativo] = useState<Relativo>(-1)
   const [texto, setTexto] = useState('')
   const [depto, setDepto] = useState('')
   const [cargo, setCargo] = useState('')
@@ -127,14 +119,16 @@ export function ResultadosBonos() {
   const [estado, setEstado] = useState('')
   const [elegidas, setElegidas] = useState<string[]>([])
   const { enviando, error, enviar } = useEnvio()
-  const filas = useFilas(cicloId).filter((f) => normalizar(f.empleado.nombre).includes(normalizar(texto)) && (!depto || f.empleado.departamento === depto)
+  const todas = useFilas(relativo)
+  const filas = todas.filter((f) => normalizar(f.empleado.nombre).includes(normalizar(texto)) && (!depto || f.empleado.departamento === depto)
     && (!cargo || f.empleado.cargo === cargo) && (!planId || f.plan.id === planId) && (!estado || f.estado === estado))
   const clave = (f: Fila) => `${f.plan.id}|${f.empleado.id}`
   const calculable = (f: Fila) => !f.bono && f.empleado.id !== usuario.id
   const calcular = async () => {
     const porPlan = new Map<string, string[]>()
     for (const k of elegidas) { const [p, e] = k.split('|'); porPlan.set(p, [...(porPlan.get(p) ?? []), e]) }
-    const ok = await enviar(async () => { for (const [p, es] of porPlan) await d.calcularBonos(p, cicloId, es) })
+    const inicio = (planId: string) => todas.find((f) => f.plan.id === planId)!.periodo.desde
+    const ok = await enviar(async () => { for (const [p, es] of porPlan) await d.calcularBonos(p, inicio(p), es) })
     if (ok) { d.avisar('Cálculo definitivo guardado.'); setElegidas([]) }
   }
 
@@ -146,7 +140,7 @@ export function ResultadosBonos() {
       <SubnavBonos />
       <section className="tarjeta separada-abajo">
         <div className="filtros sin-margen">
-          <SelectorCiclo valor={cicloId} cambiar={(v) => { setCicloId(v); setElegidas([]) }} />
+          <SelectorRelativo valor={relativo} cambiar={(v) => { setRelativo(v); setElegidas([]) }} />
           <Buscador valor={texto} cambiar={setTexto} texto="Buscar por empleado" />
           <Filtro nombre="Departamento" todos="Todos los departamentos" opciones={[...DEPARTAMENTOS]} valor={depto} cambiar={setDepto} />
           <Filtro nombre="Cargo" todos="Todos los cargos" opciones={[...new Set(d.empleados.map((e) => e.cargo))].sort()} valor={cargo} cambiar={setCargo} />
@@ -166,13 +160,13 @@ export function ResultadosBonos() {
                 <tr key={clave(f)}>
                   <td data-etiqueta="Seleccionar">{calculable(f) && <input type="checkbox" aria-label={`Calcular ${f.plan.nombre} de ${f.empleado.nombre}`} disabled={f.estimacion.estado === 'Pendiente de datos'} checked={elegidas.includes(clave(f))} onChange={(e) => setElegidas(e.target.checked ? [...elegidas, clave(f)] : elegidas.filter((x) => x !== clave(f)))} />}</td>
                   <td data-etiqueta="Persona"><Persona nombre={f.empleado.nombre} detalle={`${f.empleado.cargo} · ${f.empleado.departamento}`} /></td>
-                  <td data-etiqueta="Plan">{f.plan.nombre}</td>
-                  <td data-etiqueta="Estado"><div className="botones"><Etiqueta valor={f.estado} />{!f.bono && c.provisional && <Etiqueta valor="Provisional" />}</div></td>
+                  <td data-etiqueta="Plan"><div>{f.plan.nombre}<small>{f.periodo.etiqueta}</small></div></td>
+                  <td data-etiqueta="Estado"><div className="botones"><Etiqueta valor={f.estado} />{!f.bono && c.provisional && <Etiqueta valor="Provisional" />}{c.metaMonetaria === 'Meta no alcanzada' && <Etiqueta valor="Meta no alcanzada" />}</div></td>
                   <td data-etiqueta="Cumplimiento">{porc(c.cumplimiento)}</td>
                   <td data-etiqueta="Monto"><div>{usd(c.montoUsd)}<small>{bs(c.montoBs)}</small></div></td>
                   <td data-etiqueta="Acciones">{f.bono
                     ? <Link className="enlace-boton" to={`/rrhh/bonos/detalle/${f.bono.id}`}>Ver</Link>
-                    : <Link className="enlace-boton" to={`/rrhh/bonos/simulador?plan=${f.plan.id}&persona=${f.empleado.id}&ciclo=${cicloId}`}>Simular</Link>}</td>
+                    : <Link className="enlace-boton" to={`/rrhh/bonos/simulador?plan=${f.plan.id}&persona=${f.empleado.id}&periodo=${f.periodo.desde}`}>Simular</Link>}</td>
                 </tr>)
             })}</tbody>
           </table>)}
@@ -182,7 +176,7 @@ export function ResultadosBonos() {
   )
 }
 
-function Verificar({ planId, condicionId, descripcion, empleadoId, cicloId, cerrar }: { planId: string; condicionId: string; descripcion: string; empleadoId: string; cicloId: string; cerrar: () => void }) {
+function Verificar({ planId, condicionId, descripcion, empleadoId, periodo, cerrar }: { planId: string; condicionId: string; descripcion: string; empleadoId: string; periodo: string; cerrar: () => void }) {
   const { verificarCondicion, avisar } = useSesion()
   const [cumple, setCumple] = useState(true)
   const [nota, setNota] = useState('')
@@ -192,7 +186,7 @@ function Verificar({ planId, condicionId, descripcion, empleadoId, cicloId, cerr
     e.preventDefault()
     if (nota.trim().length < 5) return setFalta('Explica cómo lo verificaste (al menos 5 caracteres).')
     setFalta('')
-    if (await enviar(() => verificarCondicion({ planId, condicionId, empleadoId, cicloId, cumple, nota }))) { avisar('Condición verificada.'); cerrar() }
+    if (await enviar(() => verificarCondicion({ planId, condicionId, empleadoId, periodo, cumple, nota }))) { avisar('Condición verificada.'); cerrar() }
   }
   return (
     <Modal titulo="Verificar condición" cerrar={cerrar}>
@@ -215,18 +209,19 @@ export function Simulador() {
   const usuario = useUsuario()
   const [params] = useSearchParams()
   const [planId, setPlanId] = useState(params.get('plan') ?? d.planes.find((p) => p.estado === 'Activa')?.id ?? '')
-  const [cicloId, setCicloId] = useState(params.get('ciclo') ?? cicloPredeterminado(d.ciclos))
+  const [inicioPeriodo, setInicioPeriodo] = useState(params.get('periodo') ?? '')
   const [empleadoId, setEmpleadoId] = useState(params.get('persona') ?? '')
   const [modo, setModo] = useState<Calculo['modo']>('Estimación')
   const [maximo, setMaximo] = useState('')
   const [verificar, setVerificar] = useState<{ condicionId: string; descripcion: string } | null>(null)
   const plan = d.planes.find((p) => p.id === planId)
-  const ciclo = d.ciclos.find((c) => c.id === cicloId)
-  const personas = plan && ciclo ? d.empleados.filter((e) => planAplica(plan, e, ciclo)) : []
+  const periodos = plan ? periodosDe(plan).filter((x) => x.desde <= hoy()) : []
+  const periodo = periodos.find((x) => x.desde === inicioPeriodo) ?? (plan ? periodoRelativo(plan, hoy(), 0) ?? periodos.at(-1) : undefined)
+  const personas = plan && periodo ? d.empleados.filter((e) => planAplica(plan, e, periodo)) : []
   const empleado = personas.find((e) => e.id === empleadoId)
   const montoPrueba = Number(maximo.replace(',', '.'))
   const prueba = plan && maximo && Number.isFinite(montoPrueba) && montoPrueba > 0 ? { ...plan, montoMaximo: montoPrueba } : plan
-  const calculo = prueba && ciclo && empleado ? calcularBono(copiaPlan(prueba), contextoDe(d, empleado, ciclo, prueba.id, hoy()), modo) : null
+  const calculo = prueba && periodo && empleado ? calcularBono(copiaPlan(prueba), contextoDe(d, empleado, periodo, prueba.id, hoy()), modo) : null
 
   return (
     <>
@@ -235,7 +230,7 @@ export function Simulador() {
       <section className="tarjeta separada-abajo">
         <div className="campos simulador">
           <Campo etiqueta="Plan"><select value={planId} onChange={(e) => setPlanId(e.target.value)}>{d.planes.filter((p) => p.estado === 'Activa').map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></Campo>
-          <Campo etiqueta="Período"><select value={cicloId} onChange={(e) => setCicloId(e.target.value)}>{d.ciclos.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></Campo>
+          <Campo etiqueta="Período del plan"><select value={periodo?.desde ?? ''} onChange={(e) => setInicioPeriodo(e.target.value)}>{periodos.map((x) => <option key={x.desde} value={x.desde}>{x.etiqueta}</option>)}</select></Campo>
           <Campo etiqueta="Persona"><select value={empleadoId} onChange={(e) => setEmpleadoId(e.target.value)}><option value="">Selecciona</option>{personas.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></Campo>
           <Campo etiqueta="Modo"><select value={modo} onChange={(e) => setModo(e.target.value as Calculo['modo'])}><option>Estimación</option><option>Definitivo</option></select></Campo>
           <Campo etiqueta={`Monto máximo de prueba (${plan?.moneda ?? 'USD'}, opcional)`}><input inputMode="decimal" placeholder={plan ? String(plan.montoMaximo) : ''} value={maximo} onChange={(e) => setMaximo(e.target.value)} /></Campo>
@@ -249,7 +244,7 @@ export function Simulador() {
           {empleado.id !== usuario.id && calculo.condiciones.filter((c) => c.tipo === 'Condición específica').map((c) => (
             <button key={c.condicionId} type="button" className="boton compacto secundario separada" onClick={() => setVerificar({ condicionId: c.condicionId, descripcion: c.descripcion })}><ClipboardCheck size={16} aria-hidden />Verificar: {c.descripcion}</button>))}
         </section>)}
-      {verificar && plan && <Verificar planId={plan.id} {...verificar} empleadoId={empleadoId} cicloId={cicloId} cerrar={() => setVerificar(null)} />}
+      {verificar && plan && periodo && <Verificar planId={plan.id} {...verificar} empleadoId={empleadoId} periodo={periodo.desde} cerrar={() => setVerificar(null)} />}
     </>
   )
 }
@@ -257,9 +252,10 @@ export function Simulador() {
 export function HistorialBonos() {
   const d = useSesion()
   const [planId, setPlanId] = useState('')
-  const [cicloId, setCicloId] = useState('')
+  const [anio, setAnio] = useState('')
   const [estado, setEstado] = useState('')
-  const lista = d.bonos.filter((b) => (!planId || b.planId === planId) && (!cicloId || b.cicloId === cicloId) && (!estado || b.estado === estado))
+  const anios = [...new Set(d.bonos.map((b) => b.periodo.hasta.slice(0, 4)))].sort().reverse()
+  const lista = d.bonos.filter((b) => (!planId || b.planId === planId) && (!anio || b.periodo.hasta.startsWith(anio)) && (!estado || b.estado === estado))
     .sort((a, b) => b.calculadoEn.localeCompare(a.calculadoEn))
   const persona = (id: string) => d.empleados.find((e) => e.id === id)
   return (
@@ -268,7 +264,7 @@ export function HistorialBonos() {
       <SubnavBonos />
       <div className="filtros">
         <select aria-label="Plan" value={planId} onChange={(e) => setPlanId(e.target.value)}><option value="">Todos los planes</option>{d.planes.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select>
-        <select aria-label="Período" value={cicloId} onChange={(e) => setCicloId(e.target.value)}><option value="">Todos los períodos</option>{d.ciclos.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>
+        <Filtro nombre="Año del período" todos="Todos los años" opciones={anios} valor={anio} cambiar={setAnio} />
         <Filtro nombre="Estado" todos="Todos los estados" opciones={ESTADOS_BONO.slice(1)} valor={estado} cambiar={setEstado} />
       </div>
       <section className="tarjeta">
@@ -279,7 +275,7 @@ export function HistorialBonos() {
               <tr key={b.id}>
                 <td data-etiqueta="Persona"><Persona nombre={persona(b.empleadoId)?.nombre ?? ''} detalle={persona(b.empleadoId)?.departamento} /></td>
                 <td data-etiqueta="Plan"><div>{b.plan.nombre}<small>Versión {b.plan.version}</small></div></td>
-                <td data-etiqueta="Período">{d.ciclos.find((c) => c.id === b.cicloId)?.nombre}</td>
+                <td data-etiqueta="Período">{b.periodo.etiqueta}</td>
                 <td data-etiqueta="Estado"><Etiqueta valor={b.estado} /></td>
                 <td data-etiqueta="Monto"><div>{usd(b.calculo.montoUsd)}<small>{bs(b.calculo.montoBs)}</small></div></td>
                 <td data-etiqueta="Calculado">{formatear(b.calculadoEn.slice(0, 10))}</td>
@@ -292,22 +288,29 @@ export function HistorialBonos() {
   )
 }
 
-type Accion = 'revisar' | 'aprobar' | 'rechazar' | 'pagar' | 'anular'
+type Accion = 'revisar' | 'aprobar' | 'rechazar' | 'pagar' | 'anular' | 'ajustar'
 
 function AccionBono({ bono, accion, cerrar }: { bono: Bono; accion: Accion; cerrar: () => void }) {
-  const { avanzarBono, registrarPago, anularBono, avisar } = useSesion()
+  const { avanzarBono, registrarPago, anularBono, ajustarPago, avisar } = useSesion()
+  const [tipoAjuste, setTipoAjuste] = useState<TipoAjuste>('Corrección de datos del pago')
+  const [montoAjuste, setMontoAjuste] = useState('')
+  const [referencia, setReferencia] = useState('')
   const [texto, setTexto] = useState('')
   const [fecha, setFecha] = useState(hoy())
   const [falta, setFalta] = useState('')
   const { enviando, error, enviar } = useEnvio()
-  const titulos: Record<Accion, string> = { revisar: 'Enviar a aprobación', aprobar: 'Aprobar bono', rechazar: 'Rechazar bono', pagar: 'Registrar pago', anular: 'Anular bono' }
+  const titulos: Record<Accion, string> = { revisar: 'Enviar a aprobación', aprobar: 'Aprobar bono', rechazar: 'Rechazar bono', pagar: 'Registrar pago', anular: 'Anular bono', ajustar: 'Registrar ajuste' }
   const guardar = async (e: FormEvent) => {
     e.preventDefault()
-    if ((accion === 'rechazar' || accion === 'anular') && texto.trim().length < 10) return setFalta('Justifica con al menos 10 caracteres.')
+    if ((accion === 'rechazar' || accion === 'anular' || accion === 'ajustar') && texto.trim().length < 10) return setFalta('Justifica con al menos 10 caracteres.')
     if (accion === 'pagar' && texto.trim().length < 4) return setFalta('Indica la referencia del pago.')
     setFalta('')
-    const hecho = await enviar(() => accion === 'pagar' ? registrarPago(bono.id, texto, fecha) : accion === 'anular' ? anularBono(bono.id, texto) : avanzarBono(bono.id, accion, texto))
-    if (hecho) { avisar({ revisar: 'Enviado a aprobación.', aprobar: 'Bono aprobado.', rechazar: 'Bono rechazado.', pagar: 'Pago registrado.', anular: 'Bono anulado.' }[accion]); cerrar() }
+    const monto = montoAjuste.trim() === '' ? null : Number(montoAjuste.replace(',', '.'))
+    const hecho = await enviar(() => accion === 'pagar' ? registrarPago(bono.id, texto, fecha)
+      : accion === 'anular' ? anularBono(bono.id, texto)
+        : accion === 'ajustar' ? ajustarPago(bono.id, { tipo: tipoAjuste, monto: tipoAjuste === 'Pago complementario' ? monto : null, referencia, motivo: texto })
+          : avanzarBono(bono.id, accion, texto))
+    if (hecho) { avisar({ revisar: 'Enviado a aprobación.', aprobar: 'Bono aprobado.', rechazar: 'Bono rechazado.', pagar: 'Pago registrado.', anular: 'Bono anulado.', ajustar: 'Ajuste registrado.' }[accion]); cerrar() }
   }
   return (
     <Modal titulo={titulos[accion]} cerrar={cerrar}>
@@ -315,6 +318,14 @@ function AccionBono({ bono, accion, cerrar }: { bono: Bono; accion: Accion; cerr
         <p>{bono.plan.nombre}: {usd(bono.calculo.montoUsd)} ({bs(bono.calculo.montoBs)}). El monto no se puede modificar.</p>
         {accion === 'aprobar' && <p className="nota">Aprobar autoriza el incentivo; el pago se hace por nómina fuera de Portal360.</p>}
         {accion === 'anular' && <p className="nota">El resultado anulado se conserva en el historial. Para corregirlo, vuelve a calcular desde Resultados.</p>}
+        {accion === 'ajustar' && <>
+          <p className="nota">El pago original se conserva tal como se registró. El ajuste queda en la auditoría.</p>
+          <div className="campos">
+            <Campo etiqueta="Tipo de ajuste"><select value={tipoAjuste} onChange={(e) => setTipoAjuste(e.target.value as TipoAjuste)}><option>Corrección de datos del pago</option><option>Pago complementario</option></select></Campo>
+            {tipoAjuste === 'Pago complementario' && <Campo etiqueta={`Monto complementario (${bono.plan.moneda})`}><input inputMode="decimal" value={montoAjuste} onChange={(e) => setMontoAjuste(e.target.value)} /></Campo>}
+          </div>
+          <Campo etiqueta="Referencia del ajuste"><input maxLength={60} value={referencia} onChange={(e) => setReferencia(e.target.value)} /></Campo>
+        </>}
         {accion === 'pagar' && <Campo etiqueta="Fecha del pago"><input type="date" max={hoy()} value={fecha} onChange={(e) => setFecha(e.target.value)} /></Campo>}
         {accion !== 'revisar' && (
           <Campo etiqueta={accion === 'pagar' ? 'Referencia del pago' : accion === 'aprobar' ? 'Observación (opcional)' : 'Justificación'} error={falta}>
@@ -338,13 +349,12 @@ export function DetalleBono() {
   const volver = <Link className="volver" to="/rrhh/bonos/historial"><ArrowLeft size={16} aria-hidden />Volver al historial</Link>
   if (!b || !empleado) return <>{volver}<section className="tarjeta"><Vacio titulo="Bono no disponible" texto="El cálculo no existe." /></section></>
   const propio = b.empleadoId === usuario.id
-  const ciclo = d.ciclos.find((c) => c.id === b.cicloId)
   const eventos = [...b.historial].sort((x, y) => y.fecha.localeCompare(x.fecha))
 
   return (
     <>
       {volver}
-      <Encabezado titulo={`Bono de ${empleado.nombre}`} texto={`${b.plan.nombre} (versión ${b.plan.version}) · ${ciclo?.nombre}`}>
+      <Encabezado titulo={`Bono de ${empleado.nombre}`} texto={`${b.plan.nombre} (versión ${b.plan.version}) · ${b.periodo.etiqueta}`}>
         {!propio && <div className="botones">
           {b.estado === 'Calculado' && <button type="button" className="boton" onClick={() => setAccion('revisar')}><Send size={18} aria-hidden />Enviar a aprobación</button>}
           {b.estado === 'En revisión' && <>
@@ -353,6 +363,7 @@ export function DetalleBono() {
           </>}
           {b.estado === 'Aprobado' && <button type="button" className="boton" onClick={() => setAccion('pagar')}><Wallet size={18} aria-hidden />Registrar pago</button>}
           {b.estado !== 'Anulado' && b.estado !== 'Pago registrado' && <button type="button" className="boton secundario" onClick={() => setAccion('anular')}><Ban size={18} aria-hidden />Anular</button>}
+          {b.estado === 'Pago registrado' && <button type="button" className="boton secundario" onClick={() => setAccion('ajustar')}><FilePen size={18} aria-hidden />Registrar ajuste</button>}
         </div>}
       </Encabezado>
       {propio && <p className="nota separada-abajo">Es tu propio bono: otra persona de Recursos Humanos debe gestionarlo.</p>}
@@ -372,6 +383,7 @@ export function DetalleBono() {
               {b.pago && <div><dt>Pago</dt><dd>{formatear(b.pago.fecha)} · referencia {b.pago.referencia}</dd></div>}
               {b.anulado && <div><dt>Anulado</dt><dd>{formatearHora(b.anulado.fecha)}: {b.anulado.motivo}</dd></div>}
               {b.reemplazaA && <div><dt>Reemplaza</dt><dd><Link to={`/rrhh/bonos/detalle/${b.reemplazaA}`}>Cálculo anulado anterior</Link></dd></div>}
+              {b.ajustes.map((x, i) => <div key={i}><dt>Ajuste {i + 1}</dt><dd>{x.tipo}{x.monto !== null ? `: ${x.monto.toLocaleString('es-VE')} ${b.plan.moneda}` : ''} · referencia {x.referencia} · {nombre(x.actorId)}, {formatearHora(x.fecha)}<small>{x.motivo}</small></dd></div>)}
               <div><dt>Tasa usada</dt><dd>{b.tasa ? `${b.tasa.valor.toLocaleString('es-VE')} Bs./USD (${formatear(b.tasa.fecha)})` : 'Sin tasa registrada al calcular'}</dd></div>
             </dl>
           </section>

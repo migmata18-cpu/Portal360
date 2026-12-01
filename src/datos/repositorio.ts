@@ -1,13 +1,14 @@
 import type { DatosSolicitud } from '@/dominio/solicitudes'
 import type {
-  AccionRevision, Archivo, Atribuible, Avatar, Borrador, CambiosEmpleado, Ciclo, Configuracion, Datos, Matriz, NuevaIncidencia, NuevaRuta, Objetivo,
+  AccionRevision, AjustePago, Archivo, Atribuible, Avatar, Borrador, CambiosEmpleado, Ciclo, Configuracion, Datos, Matriz, NuevaIncidencia, NuevaRuta, Objetivo,
   NuevaDistincion, Periodo, PlanBono, PlantillaInduccion, Tasa, Verificacion,
 } from '@/tipos'
 
 export type NuevoCiclo = Pick<Ciclo, 'nombre' | 'periodicidad' | 'inicio' | 'cierre'>
 
 export type NuevaTasa = Pick<Tasa, 'fecha' | 'valor' | 'fuente'>
-export type NuevaVerificacion = Pick<Verificacion, 'planId' | 'condicionId' | 'empleadoId' | 'cicloId' | 'cumple' | 'nota'>
+export type NuevaVerificacion = Pick<Verificacion, 'planId' | 'condicionId' | 'empleadoId' | 'periodo' | 'cumple' | 'nota'>
+export type NuevoAjuste = Pick<AjustePago, 'tipo' | 'monto' | 'referencia' | 'motivo'>
 export type AccionAprobacion = 'revisar' | 'aprobar' | 'rechazar'
 
 export interface Entrega { nota: string; archivo: Archivo | null }
@@ -58,10 +59,12 @@ export interface Repositorio {
   cambiarEstadoPlan(usuarioId: string, id: string, estado: PlanBono['estado'], revisionConfirmada?: boolean): Promise<void>
   registrarTasa(usuarioId: string, tasa: NuevaTasa): Promise<void>
   verificarCondicion(usuarioId: string, verificacion: NuevaVerificacion): Promise<void>
-  calcularBonos(usuarioId: string, planId: string, cicloId: string, empleadoIds: string[]): Promise<void>
+  /** `periodo` es la fecha de inicio de uno de los períodos del plan. */
+  calcularBonos(usuarioId: string, planId: string, periodo: string, empleadoIds: string[]): Promise<void>
   avanzarBono(usuarioId: string, id: string, accion: AccionAprobacion, justificacion: string): Promise<void>
   registrarPago(usuarioId: string, id: string, referencia: string, fecha: string): Promise<void>
   anularBono(usuarioId: string, id: string, motivo: string): Promise<void>
+  ajustarPago(usuarioId: string, id: string, ajuste: NuevoAjuste): Promise<void>
   proponerReconocimiento(usuarioId: string, datos: NuevaDistincion): Promise<void>
   revisarReconocimiento(usuarioId: string, id: string, aprobar: boolean, justificacion: string): Promise<void>
   anularDistincion(usuarioId: string, id: string, motivo: string): Promise<void>

@@ -496,6 +496,27 @@ export interface VariablePlan {
   peso: number
   /** Reconocimientos: cantidad que equivale al 100 %. Puntualidad: retardos tolerados. */
   meta: number | null
+  /** Solo Puntualidad: puntos de cumplimiento que resta cada retardo por encima de la tolerancia. */
+  penalizacion: number | null
+}
+
+/** Período de cálculo de un bono, derivado de la periodicidad y la vigencia del plan. */
+export interface PeriodoBono {
+  desde: string
+  hasta: string
+  etiqueta: string
+}
+
+export type TipoAjuste = 'Corrección de datos del pago' | 'Pago complementario'
+
+/** Ajuste posterior a un pago registrado. El registro original nunca se modifica. */
+export interface AjustePago {
+  fecha: string
+  actorId: string
+  tipo: TipoAjuste
+  monto: number | null
+  referencia: string
+  motivo: string
 }
 
 export type TipoCondicion = 'Puntuación mínima' | 'Objetivos cumplidos (%)' | 'Reconocimientos mínimos' | 'Evaluación validada' | 'Evidencias presentadas' | 'Condición específica'
@@ -590,6 +611,8 @@ export interface Calculo {
   monto: number | null
   montoUsd: number | null
   montoBs: number | null
+  /** Distingue ser elegible de alcanzar la meta monetaria: puede ser elegible con monto 0. */
+  metaMonetaria: 'Con monto' | 'Meta no alcanzada' | null
   formula: string[]
 }
 
@@ -599,7 +622,7 @@ export type EstadoBono = EstadoEstimacion | 'Calculado' | 'En revisión' | 'Apro
 export interface Bono {
   id: string
   planId: string
-  cicloId: string
+  periodo: PeriodoBono
   empleadoId: string
   plan: CopiaPlan
   calculo: Calculo
@@ -614,6 +637,7 @@ export interface Bono {
   pago?: { fecha: string; referencia: string; actorId: string }
   anulado?: { fecha: string; actorId: string; motivo: string }
   reemplazaA?: string
+  ajustes: AjustePago[]
   /** Objetivos y reconocimientos usados: no pueden alimentar otro bono del mismo período. */
   usos: string[]
   /** El supervisor ve el estado de su equipo, nunca los montos. */
@@ -627,7 +651,8 @@ export interface Verificacion {
   planId: string
   condicionId: string
   empleadoId: string
-  cicloId: string
+  /** Inicio del período de cálculo verificado. */
+  periodo: string
   cumple: boolean
   nota: string
   actorId: string

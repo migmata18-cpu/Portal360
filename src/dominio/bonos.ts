@@ -1,16 +1,17 @@
 // Motor de bonos: variables ponderadas, condiciones de elegibilidad, modalidades y redondeo.
 // No otorga pagos: calcula, explica y deja la aprobación a una persona de RR. HH.
 import type {
-  Bono, Calculo, CategoriaReconocimiento, Ciclo, CondicionPlan, CopiaPlan, Datos, Empleado, EstadoBono, EstadoCondicion, Evaluacion,
+  Bono, Calculo, CategoriaReconocimiento, Ciclo, CondicionPlan, PeriodoBono, CopiaPlan, Datos, Empleado, EstadoBono, EstadoCondicion, Evaluacion,
   Incidencia, Moneda, ModoRedondeo, Objetivo, PlanBono, Redondeo, ResultadoCondicion, ResultadoVariable, Tasa, TipoCondicion, TipoVariable,
   Verificacion,
 } from '@/tipos'
-import { cumplimientoObjetivo, definitiva, estadoObjetivo } from './desempeno'
+import { formatear, sumarDias } from '@/utilidades/fechas'
+import { cierreSugerido, cumplimientoObjetivo, definitiva, estadoObjetivo } from './desempeno'
 
 export const TIPOS_VARIABLE: TipoVariable[] = ['Desempeño', 'Objetivos individuales', 'Objetivos departamentales', 'Reconocimientos ordinarios', 'Reconocimientos de inducción', 'Puntualidad']
 export const TIPOS_CONDICION: TipoCondicion[] = ['Puntuación mínima', 'Objetivos cumplidos (%)', 'Reconocimientos mínimos', 'Evaluación validada', 'Evidencias presentadas', 'Condición específica']
 export const ESTADOS_BONO: EstadoBono[] = ['Pendiente de datos', 'No elegible', 'Elegible', 'Calculado', 'En revisión', 'Aprobado', 'Rechazado', 'Anulado', 'Pago registrado']
-/** Puntos de cumplimiento que resta cada retardo por encima de la tolerancia (nunca por debajo de 0). */
+/** Valor inicial de la penalización por retardo; cada plan la configura (1 a 50 puntos). */
 export const PENALIZACION_RETARDO = 25
 
 const num = (n: number) => n.toLocaleString('es-VE', { maximumFractionDigits: 2 })
@@ -52,9 +53,32 @@ const SENSIBLE = /m[ée]dic|maternidad|paternidad|embaraz|lactancia|duelo|reposo
 
 export const sumaPesosPlan = (p: Pick<PlanBono, 'variables'>) => r1(p.variables.reduce((s, v) => s + v.peso, 0))
 
-export function planAplica(p: Pick<PlanBono, 'estado' | 'alcance' | 'departamento' | 'cargo' | 'empleadoId' | 'vigenciaDesde' | 'vigenciaHasta'>, e: Pick<Empleado, 'id' | 'departamento' | 'cargo' | 'activo'>, ciclo?: Pick<Ciclo, 'inicio' | 'cierre'>): boolean {
+/**
+ * Períodos de cálculo del plan: se cuentan desde el inicio de su vigencia según su periodicidad
+ * (mensual, trimestral, semestral o anual) y se recortan al final de la vigencia.
+ */
+export function periodosDe(p: Pick<PlanBono, 'periodicidad' | 'vigenciaDesde' | 'vigenciaHasta'>): PeriodoBono[] {
+  const lista: PeriodoBono[] = []
+  for (let desde = p.vigenciaDesde; desde <= p.vigenciaHasta && lista.length < 400;) {
+    const fin = cierreSugerido(desde, p.periodicidad)
+    const hasta = fin > p.vigenciaHasta ? p.vigenciaHasta : fin
+    lista.push({ desde, hasta, etiqueta: `${p.periodicidad}: ${formatear(desde)} al ${formatear(hasta)}` })
+    desde = sumarDias(fin, 1)
+  }
+  return lista
+}
+
+/** Período que contiene la fecha (0) o el inmediatamente anterior (-1). */
+export function periodoRelativo(p: Pick<PlanBono, 'periodicidad' | 'vigenciaDesde' | 'vigenciaHasta'>, fecha: string, desplazamiento: 0 | -1): PeriodoBono | null {
+  const lista = periodosDe(p)
+  const i = lista.findIndex((x) => x.desde <= fecha && fecha <= x.hasta)
+  if (i === -1) return desplazamiento === -1 && lista.length && lista.at(-1)!.hasta < fecha ? lista.at(-1)! : null
+  return lista[i + desplazamiento] ?? null
+}
+
+export function planAplica(p: Pick<PlanBono, 'estado' | 'alcance' | 'departamento' | 'cargo' | 'empleadoId' | 'vigenciaDesde' | 'vigenciaHasta'>, e: Pick<Empleado, 'id' | 'departamento' | 'cargo' | 'activo'>, periodo?: Pick<PeriodoBono, 'desde' | 'hasta'>): boolean {
   if (p.estado !== 'Activa' || !e.activo) return false
-  if (ciclo && (p.vigenciaDesde > ciclo.cierre || p.vigenciaHasta < ciclo.inicio)) return false
+  if (periodo && (p.vigenciaDesde > periodo.hasta || p.vigenciaHasta < periodo.desde)) return false
   if (p.alcance === 'Empleado') return p.empleadoId === e.id
   if (p.alcance === 'Cargo') return p.cargo?.toLowerCase() === e.cargo.toLowerCase() && (!p.departamento || p.departamento === e.departamento)
   if (p.alcance === 'Departamento') return p.departamento === e.departamento
@@ -80,6 +104,7 @@ export function validarPlanBono(p: PlanBono, completa = p.estado === 'Activa'): 
     if (!(v.peso > 0 && v.peso <= 100)) e.push(`${v.tipo}: la ponderación debe ser mayor que 0 y como máximo 100.`)
     if (v.tipo.startsWith('Reconocimientos') && !(Number.isInteger(v.meta) && v.meta! >= 1 && v.meta! <= 50)) e.push(`${v.tipo}: indica cuántos reconocimientos equivalen al 100 % (1 a 50).`)
     if (v.tipo === 'Puntualidad' && !(Number.isInteger(v.meta) && v.meta! >= 0 && v.meta! <= 20)) e.push('Puntualidad: indica los retardos tolerados (0 a 20).')
+    if (v.tipo === 'Puntualidad' && !(Number.isInteger(v.penalizacion) && v.penalizacion! >= 1 && v.penalizacion! <= 50)) e.push('Puntualidad: indica cuántos puntos resta cada retardo (1 a 50).')
   }
   const tipos = p.condiciones.filter((c) => c.tipo !== 'Condición específica').map((c) => c.tipo)
   if (new Set(tipos).size !== tipos.length) e.push('Una condición no puede repetirse.')
@@ -136,7 +161,8 @@ export function convertir(monto: number, moneda: Moneda, tasa: Tasa | null): { u
 
 export interface Contexto {
   empleado: Empleado
-  ciclo: Ciclo
+  periodo: PeriodoBono
+  ciclos: Ciclo[]
   evaluaciones: Evaluacion[]
   objetivos: Objetivo[]
   reconocimientos: ReconocimientoUnificado[]
@@ -148,7 +174,7 @@ export interface Contexto {
   hoy: string
 }
 
-const enPeriodo = (fecha: string, c: Pick<Ciclo, 'inicio' | 'cierre'>) => fecha >= c.inicio && fecha <= c.cierre
+const enPeriodo = (fecha: string, p: Pick<PeriodoBono, 'desde' | 'hasta'>) => fecha >= p.desde && fecha <= p.hasta
 
 /**
  * Calcula un bono. En modo «Estimación» acepta datos provisionales (evaluación enviada, período abierto)
@@ -156,20 +182,22 @@ const enPeriodo = (fecha: string, c: Pick<Ciclo, 'inicio' | 'cierre'>) => fecha 
  * Solo lee datos objetivos: no recibe permisos, reposos, vacaciones ni ausencias.
  */
 export function calcularBono(plan: CopiaPlan, ctx: Contexto, modo: Calculo['modo']): Calculo {
-  const { empleado: e, ciclo } = ctx
+  const { empleado: e, periodo } = ctx
   const faltantes: string[] = []
-  let provisional = ctx.hoy <= ciclo.cierre
-  if (modo === 'Definitivo' && provisional) faltantes.push(`El período aún no termina (cierra el ${ciclo.cierre}).`)
-  const ev = ctx.evaluaciones.find((x) => x.empleadoId === e.id && x.cicloId === ciclo.id)
+  let provisional = ctx.hoy <= periodo.hasta
+  if (modo === 'Definitivo' && provisional) faltantes.push(`El período aún no termina (cierra el ${periodo.hasta}).`)
+  // Desempeño: la evaluación del ciclo que cierra dentro del período del plan (la más reciente).
+  const cierreDe = (id: string) => ctx.ciclos.find((c) => c.id === id)?.cierre ?? ''
+  const ev = ctx.evaluaciones.filter((x) => x.empleadoId === e.id && enPeriodo(cierreDe(x.cicloId), periodo)).sort((a, b) => cierreDe(b.cicloId).localeCompare(cierreDe(a.cicloId)))[0]
   const evValida = ev && definitiva(ev) && ev.resultado ? ev : undefined
   const evUsable = evValida ?? (modo === 'Estimación' && ev?.resultado ? ev : undefined)
   if (evUsable && !evValida) provisional = true
 
   const libres = <T extends { clave: string }>(xs: T[]) => ({ usar: xs.filter((x) => !ctx.usados.has(x.clave)), excluidos: xs.filter((x) => ctx.usados.has(x.clave)).map((x) => x.clave) })
   const objetivosDe = (alcance: 'Empleado' | 'Departamento') => ctx.objetivos
-    .filter((o) => o.alcance === alcance && (alcance === 'Empleado' ? o.empleadoId === e.id : o.departamento === e.departamento) && enPeriodo(o.limite, ciclo))
+    .filter((o) => o.alcance === alcance && (alcance === 'Empleado' ? o.empleadoId === e.id : o.departamento === e.departamento) && enPeriodo(o.limite, periodo))
     .map((o) => ({ clave: `objetivo:${o.id}`, o }))
-  const validos = ctx.reconocimientos.filter((r) => r.empleadoId === e.id && r.estado === 'Validado' && enPeriodo(r.fecha, ciclo))
+  const validos = ctx.reconocimientos.filter((r) => r.empleadoId === e.id && r.estado === 'Validado' && enPeriodo(r.fecha, periodo))
 
   const variables: ResultadoVariable[] = plan.variables.map((v) => {
     const base = { variableId: v.id, tipo: v.tipo, peso: v.peso, elementos: [] as string[], excluidos: [] as string[] }
@@ -178,7 +206,7 @@ export function calcularBono(plan: CopiaPlan, ctx: Contexto, modo: Calculo['modo
     const falta = (detalle: string, excluidos: string[] = []): ResultadoVariable => { faltantes.push(`${v.tipo}: ${detalle}`); return { ...base, cumplimiento: null, aporte: null, detalle, excluidos } }
 
     if (v.tipo === 'Desempeño') {
-      if (!evUsable) return falta(ev ? 'la evaluación del ciclo aún no está validada.' : 'no hay evaluación en este ciclo.')
+      if (!evUsable) return falta(ev ? 'la evaluación del período aún no está validada.' : 'no hay una evaluación cuyo ciclo cierre en este período.')
       return listo(evUsable.resultado!.puntuacion, `Puntuación ${num(evUsable.resultado!.puntuacion)} de 100${evValida ? '' : ' (provisional: aún no validada)'}.`, [`evaluacion:${evUsable.id}`])
     }
     if (v.tipo === 'Objetivos individuales' || v.tipo === 'Objetivos departamentales') {
@@ -193,11 +221,12 @@ export function calcularBono(plan: CopiaPlan, ctx: Contexto, modo: Calculo['modo
       return listo(Math.min(usar.length / meta, 1) * 100, `${usar.length} de ${meta} reconocimientos validados en el período (tope 100 %).${excluidos.length ? ` ${excluidos.length} ya usados en otro bono.` : ''}`, usar.map((r) => r.clave), excluidos)
     }
     // Puntualidad: solo retardos registrados por RR. HH., cada uno una vez. Los reposos nunca se leen.
-    const registrados = [...new Map(ctx.incidencias.filter((i) => i.empleadoId === e.id && i.tipo === 'Retardo' && enPeriodo(i.fecha, ciclo)).map((i) => [i.id, { clave: `incidencia:${i.id}` }])).values()]
+    const registrados = [...new Map(ctx.incidencias.filter((i) => i.empleadoId === e.id && i.tipo === 'Retardo' && enPeriodo(i.fecha, periodo)).map((i) => [i.id, { clave: `incidencia:${i.id}` }])).values()]
     const { usar: retardos, excluidos } = libres(registrados)
     const tolerancia = v.meta ?? 0
+    const penalizacion = v.penalizacion ?? PENALIZACION_RETARDO
     const exceso = Math.max(retardos.length - tolerancia, 0)
-    return listo(Math.max(100 - exceso * PENALIZACION_RETARDO, 0), `${retardos.length} retardos registrados por RR. HH.; tolerancia ${tolerancia}; cada retardo adicional resta ${PENALIZACION_RETARDO} puntos (mínimo 0).${excluidos.length ? ` ${excluidos.length} ya considerados en otro bono: no se penalizan otra vez.` : ''}`, retardos.map((x) => x.clave), excluidos)
+    return listo(Math.max(100 - exceso * penalizacion, 0), `${retardos.length} retardos registrados por RR. HH.; tolerancia ${tolerancia}; cada retardo adicional resta ${penalizacion} puntos (mínimo 0).${excluidos.length ? ` ${excluidos.length} ya considerados en otro bono: no se penalizan otra vez.` : ''}`, retardos.map((x) => x.clave), excluidos)
   })
 
   const individuales = objetivosDe('Empleado').filter((x) => !ctx.usados.has(x.clave)).map((x) => x.o)
@@ -205,7 +234,7 @@ export function calcularBono(plan: CopiaPlan, ctx: Contexto, modo: Calculo['modo
     const r = (estado: EstadoCondicion, detalle: string): ResultadoCondicion => ({ condicionId: c.id, tipo: c.tipo, descripcion: c.descripcion || c.tipo, estado, detalle })
     switch (c.tipo) {
       case 'Puntuación mínima':
-        if (!evUsable) return r('Pendiente', 'Sin evaluación validada en el ciclo.')
+        if (!evUsable) return r('Pendiente', 'Sin evaluación validada en el período.')
         return r(evUsable.resultado!.puntuacion >= c.valor! ? 'Cumple' : 'No cumple', `${num(evUsable.resultado!.puntuacion)} frente a un mínimo de ${num(c.valor!)}.`)
       case 'Objetivos cumplidos (%)': {
         if (!individuales.length) return r('Pendiente', 'No hay objetivos individuales en el período.')
@@ -215,14 +244,14 @@ export function calcularBono(plan: CopiaPlan, ctx: Contexto, modo: Calculo['modo
       case 'Reconocimientos mínimos':
         return r(validos.length >= c.valor! ? 'Cumple' : 'No cumple', `${validos.length} reconocimientos validados frente a un mínimo de ${c.valor}.`)
       case 'Evaluación validada':
-        return evValida ? r('Cumple', `Evaluación ${evValida.estado.toLowerCase()}.`) : r('Pendiente', ev ? `Evaluación en estado «${ev.estado}».` : 'Sin evaluación asignada en el ciclo.')
+        return evValida ? r('Cumple', `Evaluación ${evValida.estado.toLowerCase()}.`) : r('Pendiente', ev ? `Evaluación en estado «${ev.estado}».` : 'Sin evaluación cuyo ciclo cierre en el período.')
       case 'Evidencias presentadas': {
         const cumplidos = individuales.filter((o) => estadoObjetivo(o, ctx.hoy) === 'Cumplido')
         const sin = cumplidos.filter((o) => !o.evidencias.length)
         return sin.length ? r('Pendiente', `Falta evidencia en: ${sin.map((o) => o.titulo).join(', ')}.`) : r('Cumple', cumplidos.length ? 'Todos los objetivos cumplidos tienen evidencia.' : 'No hay objetivos cumplidos que requieran evidencia.')
       }
       default: {
-        const v = ctx.verificaciones.filter((x) => x.condicionId === c.id && x.empleadoId === e.id && x.cicloId === ciclo.id).sort((a, b) => b.fecha.localeCompare(a.fecha))[0]
+        const v = ctx.verificaciones.filter((x) => x.condicionId === c.id && x.empleadoId === e.id && x.periodo === periodo.desde).sort((a, b) => b.fecha.localeCompare(a.fecha))[0]
         return v ? r(v.cumple ? 'Cumple' : 'No cumple', `Verificada por RR. HH.: ${v.nota}`) : r('Pendiente', 'Pendiente de verificación por RR. HH.')
       }
     }
@@ -261,16 +290,21 @@ export function calcularBono(plan: CopiaPlan, ctx: Contexto, modo: Calculo['modo
     monto = 0
     formula.push('No se otorga monto: hay condiciones obligatorias que no se cumplen.')
   }
+  const metaMonetaria = estado === 'Elegible' && monto !== null ? (monto > 0 ? 'Con monto' : 'Meta no alcanzada') : null
+  if (metaMonetaria === 'Meta no alcanzada') formula.push('Es elegible, pero el cumplimiento no alcanza la meta monetaria del plan: el monto es 0.')
   const conv = monto === null ? { usd: null, bs: null } : convertir(monto, plan.moneda, ctx.tasa)
   if (monto !== null && monto > 0) formula.push(ctx.tasa ? `Tasa de referencia ${num(ctx.tasa.valor)} Bs./USD del ${ctx.tasa.fecha} (${ctx.tasa.fuente}).` : 'Sin tasa BCV registrada: no se muestra la equivalencia en la otra moneda.')
-  return { modo, provisional, estado, faltantes, variables, condiciones, cumplimiento, porcentaje, monto, montoUsd: conv.usd, montoBs: conv.bs, formula }
+  return { modo, provisional, estado, faltantes, variables, condiciones, cumplimiento, porcentaje, monto, montoUsd: conv.usd, montoBs: conv.bs, metaMonetaria, formula }
 }
 
-/** Contexto a partir de los datos visibles. Excluye lo usado por otros bonos definitivos vigentes del mismo período. */
-export function contextoDe(d: Pick<Datos, 'evaluaciones' | 'objetivos' | 'reconocimientos' | 'incidencias' | 'distinciones' | 'verificaciones' | 'bonos' | 'tasas'>, empleado: Empleado, ciclo: Ciclo, planId: string, hoy: string): Contexto {
-  const usados = new Set(d.bonos.filter((b) => b.empleadoId === empleado.id && b.cicloId === ciclo.id && b.planId !== planId && b.estado !== 'Anulado').flatMap((b) => b.usos))
+/**
+ * Contexto a partir de los datos visibles. Cada objetivo, reconocimiento o retardo alimenta como máximo
+ * un bono definitivo vigente: se excluye lo ya usado por bonos de otros planes o de otros períodos.
+ */
+export function contextoDe(d: Pick<Datos, 'evaluaciones' | 'objetivos' | 'reconocimientos' | 'incidencias' | 'distinciones' | 'verificaciones' | 'bonos' | 'tasas' | 'ciclos'>, empleado: Empleado, periodo: PeriodoBono, planId: string, hoy: string): Contexto {
+  const usados = new Set(d.bonos.filter((b) => b.empleadoId === empleado.id && !(b.planId === planId && b.periodo.desde === periodo.desde) && b.estado !== 'Anulado').flatMap((b) => b.usos))
   return {
-    empleado, ciclo, evaluaciones: d.evaluaciones, objetivos: d.objetivos, reconocimientos: reconocimientosDe(empleado.id, d),
+    empleado, periodo, ciclos: d.ciclos, evaluaciones: d.evaluaciones, objetivos: d.objetivos, reconocimientos: reconocimientosDe(empleado.id, d),
     incidencias: d.incidencias, verificaciones: d.verificaciones, usados, tasa: tasaVigente(d.tasas, hoy), hoy,
   }
 }
