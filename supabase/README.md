@@ -1,0 +1,88 @@
+# Base de datos de Portal360 (Supabase)
+
+Esta carpeta prepara la base de datos de la fase 3. **Todavía no se ha ejecutado en el proyecto
+remoto**: hacerlo requiere autorización expresa. La aplicación publicada sigue funcionando en modo
+demostración, sin depender de estos archivos.
+
+## Qué contiene
+
+| Archivo | Qué hace |
+|---|---|
+| `01_estructura.sql` | Tipos, esquema `privado` y las 52 tablas con sus relaciones. |
+| `02_restricciones_indices.sql` | Reglas que la base nunca deja romper (mínimos de la LOTTT, sin solapes, sin duplicados, sin autoaprobaciones) e índices. |
+| `03_funciones.sql` | Ayudas internas y protecciones automáticas: historial de solo inserción, cálculos congelados, auditoría, supervisión sin ciclos, vínculo de cuentas por correo. |
+| `04_operaciones.sql` | 46 operaciones transaccionales (aprobar, validar, evaluar, calcular, pagar…). Bloquean filas y validan permisos dentro de la base. |
+| `05_seguridad.sql` | Permisos y 104 políticas RLS: todo denegado salvo lo concedido; sin acceso anónimo. |
+| `06_storage.sql` | 4 buckets privados (5 MB; PDF, JPG o PNG) y 8 políticas por titular, supervisor y RR. HH. |
+| `07_datos_demo.sql` | Datos ficticios del modo demostración (12 empleados). **Generado**: `npm run semilla:sql`. |
+| `08_usuarios_demo.sql` | Vincula las 4 cuentas de prueba con sus fichas. No crea usuarios ni contraseñas. |
+| `09_verificacion.sql` | Consultas de comprobación; no modifica nada. |
+| `pruebas/` | Pruebas automáticas con PostgreSQL local (PGlite): `npm run test:sql`. |
+
+## Requisitos
+
+- Un proyecto de Supabase **vacío** (sin las tablas del stash ni otras con los mismos nombres).
+  Si ya se ejecutó algo antes, revísalo primero en *Table Editor* y avisa antes de continuar.
+- Acceso al panel de Supabase con permiso para usar el *SQL Editor*.
+- Nada más: no se necesitan claves secretas ni la contraseña de la base de datos.
+
+## Orden de ejecución (cuando se autorice)
+
+1. En Supabase → **SQL Editor** → *New query*, pegar y ejecutar **uno por uno**, en orden:
+   `01`, `02`, `03`, `04`, `05`, `06`, `07`.
+   Cada archivo es una transacción: si algo falla, no queda nada a medias.
+2. En **Authentication → Users → Add user → Create new user**, crear las 4 cuentas con
+   *Auto Confirm User* marcado y una contraseña que solo tú conozcas (no la escribas en GitHub):
+   - `luis.fernandez@portal360.example` (trabajador)
+   - `jose.paredes@portal360.example` (supervisor)
+   - `valeria.rojas@portal360.example` (RR. HH.)
+   - `martin.salazar@portal360.example` (segunda cuenta de RR. HH.)
+3. Ejecutar `08_usuarios_demo.sql`: las cuatro filas deben decir «Vinculada».
+4. Ejecutar `09_verificacion.sql` y comparar cada resultado con el esperado que indica el archivo.
+
+El rol de cada cuenta lo define su ficha en `empleados`, no la cuenta: nadie puede darse
+permisos al registrarse.
+
+## Recuperación
+
+- **Un archivo falló**: no se aplicó nada de ese archivo. Corrige la causa (normalmente, un
+  archivo anterior sin ejecutar) y vuelve a ejecutarlo.
+- **Volver a empezar**: lo más seguro es crear un proyecto de Supabase nuevo (o pausar y
+  restaurar el actual desde *Database → Backups*, si el plan lo permite) y ejecutar los archivos
+  desde el paso 1. No borres tablas a mano: el orden de dependencias es largo y es fácil dejar
+  políticas o triggers sueltos.
+- **Los datos de demostración ya están cargados**: `07` se niega a ejecutarse dos veces para no
+  duplicar registros.
+- **Archivos originales del stash**: siguen intactos en *Stashed Changes* de GitHub Desktop y hay
+  una copia local en `respaldos/stash-sql-original/` (no se sube a GitHub). No apliques el stash
+  sobre esta carpeta: tiene un `README.md` con el mismo nombre y produciría un conflicto.
+
+## Decisiones de seguridad
+
+- **Identidad**: cada operación obtiene a la persona de `auth.uid()` (la sesión de Supabase Auth);
+  nunca de un dato enviado por el navegador.
+- **Datos sensibles separados por fila**: el contenido de la evaluación, el detalle de las tareas
+  de inducción y los motivos de las extensiones están en tablas propias para que el supervisor
+  vea el avance sin ver lo privado.
+- **Cálculos de bonos y vacaciones**: solo los registra `service_role` (una Edge Function de la
+  fase 5 que reutilizará `src/dominio`). La base vuelve a validar topes, estados, duplicados y
+  separación de funciones. La puntuación de las evaluaciones la calcula la propia base.
+- **Historial**: eventos, envíos, ajustes, salarios, tasas y versiones solo admiten inserciones;
+  ni el propietario de la base puede editarlos sin desactivar los triggers.
+- **Archivos**: solo enlaces firmados temporales; ningún bucket es público; no se reemplazan ni
+  se borran desde la aplicación.
+
+## Pruebas
+
+```bash
+npm run test:sql      # 34 pruebas de seguridad y reglas transaccionales (PostgreSQL local)
+npm run semilla:sql   # regenera 07_datos_demo.sql desde los datos de demostración
+```
+
+Requieren un proyecto real de Supabase (no se pueden reproducir en PGlite):
+
+- Concurrencia real entre dos sesiones simultáneas (PGlite tiene una sola conexión; se probó la
+  secuencia y los bloqueos `FOR UPDATE` están en cada operación).
+- Límites de tamaño y tipo de archivo y enlaces firmados de Storage (los aplica el servidor de Storage).
+- El trigger sobre `auth.users` con el esquema real de Supabase Auth.
+- El acceso a través de la API (PostgREST) con los JWT reales de cada cuenta.

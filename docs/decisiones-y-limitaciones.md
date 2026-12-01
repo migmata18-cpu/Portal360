@@ -1,4 +1,4 @@
-# Decisiones y limitaciones (fases 2C a 2F)
+# Decisiones y limitaciones (fases 2C a 3)
 
 Documento de trabajo del proyecto Portal360. Todos los datos de la aplicación son ficticios.
 
@@ -41,8 +41,14 @@ Documento de trabajo del proyecto Portal360. Todos los datos de la aplicación s
 - Todos los cálculos son referenciales. Si falta un dato indispensable, el resultado es «Pendiente de información» y no se muestra ningún monto.
 - El saldo operativo registrado (el que usaban las fases anteriores) se compara con el calculado por períodos causados. RR. HH. lo concilia con justificación y queda constancia.
 
+## Base de datos (fase 3, preparada; sin ejecutar en Supabase)
+
+- El detalle está en `supabase/README.md`. La base repite las reglas de la aplicación y no confía en el navegador: la identidad sale de la sesión de Supabase Auth y cada operación sensible valida permisos dentro de la base.
+- Los cálculos de bonos y de vacaciones los registra solo el servidor (fase 5, Edge Function que reutilizará `src/dominio`); mientras tanto, la base impide montos sobre el tope, cálculos duplicados, el doble pago del bono vacacional y que alguien gestione su propio bono.
+- La concurrencia real, los límites de Storage y la API con JWT reales solo pueden comprobarse en un proyecto de Supabase.
+
 ## Pendiente
 
-- La conexión con Supabase y la autenticación real (fases 3 a 5).
+- Ejecutar la base en Supabase (requiere autorización), y conectar la aplicación y la autenticación real (fases 4 y 5).
 - La validación por un especialista laboral de todo lo marcado como pendiente en los fundamentos legales.
 - El radar de bienestar queda fuera de estas fases.

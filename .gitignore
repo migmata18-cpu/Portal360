@@ -14,3 +14,6 @@ dist/
 .netlify/
 .vscode/
 .claude/settings.local.json
+
+# Copias locales de seguridad (no se publican)
+respaldos/
