@@ -1,8 +1,9 @@
 # Base de datos de Portal360 (Supabase)
 
-Esta carpeta prepara la base de datos de la fase 3. **Todavía no se ha ejecutado en el proyecto
-remoto**: hacerlo requiere autorización expresa. La aplicación publicada sigue funcionando en modo
-demostración, sin depender de estos archivos.
+Esta carpeta contiene la base de datos de la fase 3. **Ya se ejecutó en el proyecto remoto**
+(archivos 00 a 09; las 15 comprobaciones de `09_verificacion.sql` dieron «OK»). No se vuelven a ejecutar
+los archivos de instalación. La aplicación publicada sigue funcionando en modo demostración, sin
+depender todavía de Supabase (eso será la fase 4).
 
 ## Qué contiene
 
@@ -21,6 +22,7 @@ demostración, sin depender de estos archivos.
 | `pruebas/` | Pruebas automáticas con PostgreSQL local (PGlite): `npm run test:sql`. |
 | `REVISION.md` | Revisión de seguridad previa a la ejecución remota, riesgos y dependencias de Edge Functions. |
 | `PRUEBAS_REALES.md` | Procedimiento para probar en Supabase la concurrencia, Auth, la API y Storage. |
+| `remoto/` | Respaldo, script de pruebas reales (`pruebas-reales.mjs`) y restauración de los datos de demostración. |
 | `DIAGRAMA.md` | Diagrama de relaciones de las 52 tablas. |
 
 ## Requisitos
@@ -51,7 +53,7 @@ El *SQL Editor* de Supabase muestra solo el resultado de la última consulta de 
 5. Ejecutar `08_usuarios_demo.sql`: las cuatro filas deben decir «Vinculada». Si una dice «FALTA
    confirmar el correo», bórrala en *Users* y créala de nuevo con *Auto Confirm User*.
 6. Ejecutar `09_verificacion.sql`: las 15 filas deben decir «OK».
-7. (Opcional) Seguir `PRUEBAS_REALES.md` para probar concurrencia, API y Storage.
+7. (Opcional) Seguir `PRUEBAS_REALES.md`: respaldo, pruebas reales y restauración de los datos de demostración.
 
 El rol de cada cuenta lo define su ficha en `empleados`, no la cuenta: nadie puede darse
 permisos al registrarse.
@@ -88,7 +90,7 @@ permisos al registrarse.
 ## Pruebas
 
 ```bash
-npm run test:sql      # 41 pruebas de seguridad y reglas transaccionales (PostgreSQL local)
+npm run test:sql      # 43 pruebas de seguridad y reglas transaccionales (PostgreSQL local)
 npm run semilla:sql   # regenera 07_datos_demo.sql desde los datos de demostración
 ```
 

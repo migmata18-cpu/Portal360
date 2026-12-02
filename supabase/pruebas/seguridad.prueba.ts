@@ -515,3 +515,70 @@ describe('Revisión previa a la ejecución remota', () => {
     })
   })
 })
+
+describe('Respaldo y restauración de las pruebas reales (supabase/remoto)', () => {
+  // Huella de todas las tablas de la aplicación: cambia si cambia cualquier fila.
+  const huella = async (base: PGlite) => {
+    const tablas = await filas<{ t: string }>(base, `select relname t from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname = 'public' and c.relkind = 'r' order by 1`)
+    const sql = tablas.map((x) => `select '${x.t}' t, coalesce(md5(string_agg(to_jsonb(r)::text, '|' order by to_jsonb(r)::text)), '') h from public.${x.t} r`).join(' union all ')
+    return filas<{ t: string; h: string }>(base, `${sql} order by 1`)
+  }
+  const confirmar = async (base: PGlite, quien: Quien, sql: string, params: unknown[] = []) => {
+    await base.exec('begin')
+    try {
+      await identidad(base, quien)
+      await base.query(sql, params)
+      await base.exec('commit')
+    } catch (e) {
+      await base.exec('rollback')
+      throw e
+    }
+  }
+
+  test('restaura exactamente los datos de demostración después de operaciones reales', async () => {
+    const base = await crearBase()
+    const antes = await huella(base)
+    await base.exec(leerSql('remoto/1_respaldo.sql'))
+    // El respaldo no es accesible desde la aplicación ni se sobrescribe.
+    await base.exec('begin')
+    await identidad(base, 'valeria')
+    await expect(base.query('select * from respaldo_pruebas.empleados')).rejects.toThrow(DENEGADO)
+    await base.exec('rollback')
+    await expect(base.exec(leerSql('remoto/1_respaldo.sql'))).rejects.toThrow(/Ya existe un respaldo/)
+    await base.exec('rollback')
+
+    // Lo mismo que hace el script de pruebas: solicitud nueva, aprobación, bono aprobado y pagado, archivo.
+    const lunes = await valor<string>(base, `select (d + (8 - extract(isodow from d))::int % 7)::text from (select (now() at time zone 'America/Caracas')::date + 70 d) x`)
+    await confirmar(base, 'luis', `select public.crear_solicitud('Vacaciones', $1::date, $1::date, 'Prueba real de concurrencia (dato ficticio).')`, [lunes])
+    const nueva = await valor<string>(base, `select id from public.solicitudes where empleado_id = $1 and desde = $2::date`, [E.luis, lunes])
+    await confirmar(base, 'martin', 'select public.resolver_solicitud($1, true, $2)', [nueva, 'Prueba real B'])
+    const bonoRevision = await valor<string>(base, `select id from public.bonos where estado = 'En revisión' limit 1`)
+    const bonoAprobado = await valor<string>(base, `select id from public.bonos where estado = 'Aprobado' limit 1`)
+    await confirmar(base, 'martin', `select public.avanzar_bono($1, 'aprobar')`, [bonoRevision])
+    await confirmar(base, 'valeria', `select public.registrar_pago($1, 'REF-PRUEBA-1', (now() at time zone 'America/Caracas')::date)`, [bonoAprobado])
+    await base.query(`insert into storage.objects (bucket_id, name) values ('soportes-permisos', $1)`, [`${E.luis}/prueba-real.pdf`])
+    expect(await huella(base)).not.toEqual(antes)
+
+    await base.exec(leerSql('remoto/2_restaurar.sql'))
+    const r = await filas<{ tabla: string; estado: string }>(base, leerSql('remoto/2_restaurar.sql').split('commit;')[1])
+    expect(r.filter((x) => !x.tabla.startsWith('Storage')).every((x) => x.estado === 'Igual al respaldo')).toBe(true)
+    expect(r.filter((x) => x.tabla.startsWith('Storage')).map((x) => x.tabla)).toEqual([`Storage: soportes-permisos/${E.luis}/prueba-real.pdf`])
+    expect(await huella(base)).toEqual(antes)
+
+    // Las protecciones vuelven a estar activas: el historial sigue siendo de solo inserción.
+    await expect(base.query('delete from public.historial_eventos')).rejects.toThrow()
+    expect(await valor(base, `select count(*)::int from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace s on s.oid = c.relnamespace
+      where s.nspname = 'public' and not t.tgisinternal and t.tgenabled = 'D'`)).toBe(0)
+
+    await base.exec(leerSql('remoto/3_borrar_respaldo.sql'))
+    expect(await valor(base, `select count(*)::int from pg_namespace where nspname = 'respaldo_pruebas'`)).toBe(0)
+    expect(await huella(base)).toEqual(antes)
+  }, 60_000)
+
+  test('la restauración no hace nada si no existe el respaldo', async () => {
+    await expect(db.exec(leerSql('remoto/2_restaurar.sql'))).rejects.toThrow(/No hay respaldo/)
+    await db.exec('rollback')
+    expect(await valor(db, `select count(*)::int from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace s on s.oid = c.relnamespace
+      where s.nspname = 'public' and not t.tgisinternal and t.tgenabled = 'D'`)).toBe(0)
+  })
+})
