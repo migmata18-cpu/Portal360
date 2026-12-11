@@ -161,7 +161,10 @@ describe('Solicitudes: saldo, solapes y aprobación única', () => {
   test('RR. HH. no resuelve sus propias solicitudes y un rechazo exige motivo', async () => {
     await transaccion(db, async () => {
     await identidad(db, 'valeria')
-    const id = await valor<string>(db, `select public.crear_solicitud('Permiso personal', privado.hoy() + 50, privado.hoy() + 50, 'Diligencia personal de prueba')`)
+    // Primer día hábil desde hoy + 50 (la prueba no debe depender del día de la semana en que se ejecuta).
+    const dia = `(select d::date from generate_series(privado.hoy() + 50, privado.hoy() + 64, interval '1 day') d
+      where extract(isodow from d) < 6 and not exists (select 1 from public.feriados f where f.fecha = d::date) order by d limit 1)`
+    const id = await valor<string>(db, `select public.crear_solicitud('Permiso personal', ${dia}, ${dia}, 'Diligencia personal de prueba')`)
     await rechaza(db, `select public.resolver_solicitud($1, true, '')`, [id], /propia solicitud/)
     await identidad(db, 'martin')
     await rechaza(db, `select public.resolver_solicitud($1, false, '')`, [id], /motivo del rechazo/)
