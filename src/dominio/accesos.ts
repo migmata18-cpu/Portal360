@@ -39,6 +39,7 @@ export function errorAccionAcceso(p: {
 }): string | undefined {
   const { accion, empleado: e, invitacion, ahora } = p
   if (e.id === p.actorId) return 'No puedes invitar ni gestionar tu propia cuenta.'
+  if (accion === 'sincronizar') return p.vinculada ? undefined : 'Esta persona todavía no tiene una cuenta en Supabase Auth.'
   if (accion === 'invitar' || accion === 'reenviar') {
     if (!e.activo) return 'La ficha está inactiva: no se puede invitar.'
     if (!p.accesoActivo) return 'El acceso está desactivado: reactívalo antes de invitar.'

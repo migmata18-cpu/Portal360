@@ -140,6 +140,24 @@ describe('repositorio de demostración: cuentas y accesos', () => {
     await expect(r.gestionarAcceso('e12', 'e1', 'desactivar', 'Intento sin acceso vigente')).rejects.toBeInstanceOf(AccesoDenegado)
   })
 
+  it('«sincronizar» (recuperación de Auth): solo RR. HH., nunca sobre sí misma, sin cambiar nada en la demostración', async () => {
+    const r = repo()
+    const antes = JSON.stringify((await r.cargar('e1')).accesos)
+    await r.gestionarAcceso('e1', 'e2', 'sincronizar', '')
+    expect(JSON.stringify((await r.cargar('e1')).accesos)).toBe(antes)
+    await expect(r.gestionarAcceso('e1', 'e1', 'sincronizar', '')).rejects.toThrow(/propia cuenta/)
+    await expect(r.gestionarAcceso('e6', 'e2', 'sincronizar', '')).rejects.toThrow(/exclusiva de Recursos Humanos/)
+    await expect(r.gestionarAcceso('e1', 'e4', 'sincronizar', '')).rejects.toThrow(/todavía no tiene una cuenta/)
+  })
+
+  it('el último administrador nunca se queda sin acceso: entre dos, el segundo ya no puede actuar', async () => {
+    const r = repo()
+    await r.gestionarAcceso('e1', 'e12', 'desactivar', 'Prueba del último administrador')
+    await expect(r.gestionarAcceso('e12', 'e1', 'desactivar', 'Intento cruzado del segundo')).rejects.toBeInstanceOf(AccesoDenegado)
+    await expect(r.cambiarRol('e12', 'e1', 'trabajador')).rejects.toBeInstanceOf(AccesoDenegado)
+    expect((await r.cargar('e1')).accesos.find((x) => x.empleadoId === 'e1')?.estado).toBe('Cuenta activa')
+  })
+
   it('RR. HH. cambia el rol y la ficha lo refleja', async () => {
     const r = repo()
     await r.cambiarRol('e1', 'e2', 'supervisor')

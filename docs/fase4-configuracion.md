@@ -20,15 +20,18 @@ claves secretas en el código, en GitHub ni en el chat.
 
 ---
 
-## Paso 1. Ejecutar la migración 10 (necesita tu autorización)
+## Paso 1. Respaldo y migración 10 (necesita tu autorización)
 
 1. Entra a <https://supabase.com/dashboard> y abre tu proyecto de Portal360.
-2. Menú izquierdo → **SQL Editor** → **New query**.
-3. Abre en tu computadora `supabase/10_fase4_acceso.sql`, copia **todo** el contenido y pégalo.
-4. Pulsa **Run**. Supabase avisará de «operaciones destructivas» por un `drop policy`: es esperado
-   (reemplaza una política por otra equivalente). Confirma.
-5. Debe terminar con «Success. No rows returned». Si da error, **no repitas**: copia el mensaje y compártelo.
-6. Nueva consulta → pega `supabase/11_verificacion_fase4.sql` → **Run**. Todas las filas deben decir «OK».
+2. **Primero el respaldo.** Menú izquierdo → **SQL Editor** → **New query** → pega
+   `supabase/respaldo-fase4/1_respaldo.sql` → **Run**. Debe mostrar 52 tablas con sus filas.
+   Detalles, y cómo volver atrás si hiciera falta: [respaldo-fase4.md](respaldo-fase4.md).
+3. Nueva consulta → abre en tu computadora `supabase/10_fase4_acceso.sql`, copia **todo** el contenido y pégalo.
+4. Pulsa **Run**. Supabase avisará de «operaciones destructivas» por un `drop policy` y un `drop trigger`:
+   es esperado (reemplazan una política y el trigger de vínculo por versiones más estrictas). Confirma.
+5. Debe terminar con «Success. No rows returned». Si da error, **no repitas**: no se aplicó nada
+   (es una sola transacción). Copia el mensaje y compártelo.
+6. Nueva consulta → pega `supabase/11_verificacion_fase4.sql` → **Run**. Las 18 filas deben decir «OK».
 
 > No vuelvas a ejecutar los archivos 01 a 09.
 
@@ -39,7 +42,9 @@ En Supabase → **Authentication**:
 1. **Sign In / Providers → Email**
    - *Allow new users to sign up*: **desactivado** (nadie se registra solo).
    - *Confirm email*: **activado**.
-   - *Email OTP Expiration*: `86400` segundos (24 horas; coincide con `PORTAL360_HORAS_INVITACION`).
+   - *Email OTP Expiration*: `86400` segundos (24 horas). Debe ser **igual** a `PORTAL360_HORAS_INVITACION`
+     (paso 4): la base solo vincula una cuenta si su invitación sigue vigente, así que un enlace que Auth
+     aún aceptara después de esa hora no da acceso.
 2. **Sign In / Providers → Password** (o *Policies*, según la versión del panel)
    - *Minimum password length*: `10`.
    - *Password requirements*: «Letters and digits» (letras y números).
@@ -152,4 +157,20 @@ desempeño, bonos…) aparecen vacíos y avisan de que se conectarán en la fase
 | «No se pudo contactar el servicio de cuentas…» | Función no publicada o CORS | Paso 4; revisa que `PORTAL360_ORIGENES` sea exactamente la dirección del sitio (sin `/` final). |
 | «Supabase no pudo enviar el correo…» | SMTP sin configurar o límite alcanzado | Paso 3. |
 | «El enlace venció o ya se usó» | Pasaron más de 24 h o se abrió dos veces | RR. HH. pulsa «Reenviar». |
-| «Tu cuenta no está vinculada a ninguna ficha» | La cuenta existe en Auth pero no hay ficha con ese correo | Crea la ficha con el mismo correo o borra la cuenta en *Users*. |
+| «Tu cuenta no está vinculada a ninguna ficha» | La cuenta existe en Auth pero no hay ficha con ese correo, o la persona abrió un enlace de una invitación vencida, reemplazada o revocada | Crea la ficha con el mismo correo (si falta) y pulsa «Invitar» o «Reenviar»: como ya tiene cuenta, recibirá un enlace para crear su contraseña y quedará vinculada al entrar. |
+| «Atención: … no se pudo bloquear la cuenta en Supabase Auth» | Auth no respondió al desactivar o reactivar | La base ya aplicó el cambio (una cuenta desactivada no ve nada). Pulsa **Reintentar en Supabase Auth** en esa misma ventana. |
+| «Debe quedar al menos una persona de RR. HH. con acceso activo» | Se intentó quitar el acceso, la ficha o el rol a la última persona de RR. HH. que puede entrar | Es una protección: primero da el rol de RR. HH. a otra persona con cuenta activa. |
+
+### Si Supabase Auth falla al desactivar o reactivar
+
+El orden es siempre **primero la base, después Auth**, así que un fallo de Auth nunca deja datos a la vista:
+
+| Falla al… | Estado | Qué ve la persona | Cómo se corrige |
+|---|---|---|---|
+| Desactivar | Base: desactivada. Auth: sin bloquear | Puede iniciar sesión, pero Portal360 la expulsa al instante y la base no le muestra nada | Botón **Reintentar en Supabase Auth** |
+| Reactivar | Base: activa. Auth: bloqueada | No puede iniciar sesión (lo seguro) | Botón **Reintentar en Supabase Auth** |
+
+Para revisar en cualquier momento que Auth y la base coinciden, ejecuta `supabase/11_verificacion_fase4.sql`:
+la fila 18 («Cuentas cuyo bloqueo en Auth no coincide con la base») debe dar 0. Si no da 0 y ya cerraste
+la ventana del aviso, en **Cuentas y accesos** pulsa el icono de flechas (**Reintentar en Supabase Auth**)
+en la fila de esa persona. Se puede repetir sin riesgo: aplica en Auth lo que dice la base.

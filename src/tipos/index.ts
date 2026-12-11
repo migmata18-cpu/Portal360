@@ -186,7 +186,8 @@ export interface Datos {
 /* ---------- Cuentas y accesos (fase 4) ---------- */
 
 export type EstadoAcceso = 'Sin cuenta' | 'Invitación pendiente' | 'Cuenta activa' | 'Acceso desactivado'
-export type AccionAcceso = 'invitar' | 'reenviar' | 'desactivar' | 'reactivar'
+/** «sincronizar» vuelve a aplicar en Supabase Auth el bloqueo que indica la base (recuperación). */
+export type AccionAcceso = 'invitar' | 'reenviar' | 'desactivar' | 'reactivar' | 'sincronizar'
 
 export interface Acceso {
   empleadoId: string

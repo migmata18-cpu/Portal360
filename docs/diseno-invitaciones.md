@@ -1,5 +1,8 @@
 # Diseño: cuentas por invitación de Recursos Humanos (para la fase 4)
 
+> Diseño previo (fase 3). Lo implementado en la fase 4 está en `supabase/10_fase4_acceso.sql`,
+> `docs/fase4-configuracion.md` y `docs/revision-seguridad-fase4.md` (una sola Edge Function, `gestionar-acceso`).
+
 Estado: **implementado en la fase 4** (pendiente de ejecutar en Supabase y publicar; ver `docs/fase4-configuracion.md`).
 Las dos Edge Functions previstas (`invitar-empleado` y `desactivar-cuenta`) se unieron en una sola: `gestionar-acceso`.
 

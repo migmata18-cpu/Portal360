@@ -92,6 +92,7 @@ const TEXTOS: Record<AccionAcceso, { titulo: string; boton: string }> = {
   reenviar: { titulo: 'Reenviar invitación', boton: 'Reenviar' },
   desactivar: { titulo: 'Desactivar acceso', boton: 'Desactivar acceso' },
   reactivar: { titulo: 'Reactivar acceso', boton: 'Reactivar acceso' },
+  sincronizar: { titulo: 'Reintentar en Supabase Auth', boton: 'Reintentar en Supabase Auth' },
 }
 
 function ConfirmarAccion({ empleado, accion, cerrar }: { empleado: Empleado; accion: AccionAcceso; cerrar: () => void }) {
@@ -99,7 +100,17 @@ function ConfirmarAccion({ empleado, accion, cerrar }: { empleado: Empleado; acc
   const [motivo, setMotivo] = useState('')
   const [errorMotivo, setErrorMotivo] = useState<string>()
   const { enviando, error, enviar } = useEnvio()
+  const reintento = useEnvio()
   const conMotivo = accion === 'desactivar' || accion === 'reactivar'
+  // La base ya cambió, pero Supabase Auth no respondió: se puede volver a aplicar sin repetir la acción.
+  const authPendiente = modo === 'autenticado' && conMotivo && error.includes('Atención:')
+
+  const reintentar = async () => {
+    if (await reintento.enviar(() => gestionarAcceso(empleado.id, 'sincronizar', ''))) {
+      avisar(`La cuenta de ${empleado.nombre} quedó igual en Supabase Auth que en Portal360.`)
+      cerrar()
+    }
+  }
 
   const confirmar = async (e: FormEvent) => {
     e.preventDefault()
@@ -113,6 +124,7 @@ function ConfirmarAccion({ empleado, accion, cerrar }: { empleado: Empleado; acc
         reenviar: `Invitación reenviada a ${empleado.correo}${demo}.`,
         desactivar: `Acceso de ${empleado.nombre} desactivado.`,
         reactivar: `Acceso de ${empleado.nombre} reactivado.`,
+        sincronizar: `La cuenta de ${empleado.nombre} quedó igual en Supabase Auth que en Portal360.`,
       }[accion])
       cerrar()
     } else {
@@ -135,15 +147,18 @@ function ConfirmarAccion({ empleado, accion, cerrar }: { empleado: Empleado; acc
         )}
         {accion === 'desactivar' && <p>{empleado.nombre} dejará de ver y hacer cualquier cosa en Portal360 de inmediato y no podrá volver a iniciar sesión. Su ficha e historial se conservan.</p>}
         {accion === 'reactivar' && <p>{empleado.nombre} podrá volver a entrar con su cuenta (o recibir una invitación, si aún no la tiene).</p>}
+        {accion === 'sincronizar' && <p>Vuelve a aplicar en Supabase Auth lo que indica Portal360: si el acceso está desactivado, la cuenta queda bloqueada; si está activo, desbloqueada. Úsalo si una desactivación o reactivación anterior avisó de un fallo de Auth. Se puede repetir sin riesgo.</p>}
         {conMotivo && (
           <Campo etiqueta="Motivo (queda registrado)" error={errorMotivo}>
             <textarea rows={3} maxLength={500} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
           </Campo>
         )}
-        <ErrorFormulario mensaje={error} />
+        <ErrorFormulario mensaje={reintento.error || error} />
         <div className="acciones">
-          <button type="button" className="boton secundario" onClick={cerrar}>Cancelar</button>
-          <button className={accion === 'desactivar' ? 'boton peligro' : 'boton'} disabled={enviando}>{TEXTOS[accion].boton}</button>
+          <button type="button" className="boton secundario" onClick={cerrar}>{authPendiente ? 'Cerrar' : 'Cancelar'}</button>
+          {authPendiente
+            ? <button type="button" className="boton" disabled={reintento.enviando} onClick={reintentar}>{TEXTOS.sincronizar.boton}</button>
+            : <button className={accion === 'desactivar' ? 'boton peligro' : 'boton'} disabled={enviando}>{TEXTOS[accion].boton}</button>}
         </div>
       </form>
     </Modal>
@@ -184,7 +199,7 @@ function CambiarRol({ empleado, cerrar }: { empleado: Empleado; cerrar: () => vo
   )
 }
 
-const ICONO_ACCION: Record<AccionAcceso, typeof Send> = { invitar: Send, reenviar: RefreshCw, desactivar: Ban, reactivar: UserCheck }
+const ICONO_ACCION: Record<AccionAcceso, typeof Send> = { invitar: Send, reenviar: RefreshCw, desactivar: Ban, reactivar: UserCheck, sincronizar: RefreshCw }
 
 export function Accesos() {
   const { empleados, accesos, modo, recargar } = useSesion()
@@ -239,6 +254,8 @@ export function Accesos() {
             <tbody>{filas.map(({ e, a }) => {
               const propia = e.id === usuario.id
               const acciones = a ? accionesPermitidas(a.estado, e.activo, propia) : []
+              // Recuperación (solo con Supabase real): volver a aplicar en Auth el bloqueo que indica la base.
+              if (a && modo === 'autenticado' && !propia && (a.estado === 'Cuenta activa' || a.estado === 'Acceso desactivado')) acciones.push('sincronizar')
               return (
                 <tr key={e.id}>
                   <td data-etiqueta="Empleado"><Persona nombre={e.nombre} detalle={e.correo} /></td>
@@ -250,9 +267,10 @@ export function Accesos() {
                   <td data-etiqueta="Acciones"><div className="botones">
                     {acciones.map((x) => {
                       const Icono = ICONO_ACCION[x]
-                      return <button key={x} type="button" className={x === 'desactivar' ? 'icono' : 'enlace-boton'} title={TEXTOS[x].titulo}
+                      const soloIcono = x === 'desactivar' || x === 'sincronizar'
+                      return <button key={x} type="button" className={soloIcono ? 'icono' : 'enlace-boton'} title={TEXTOS[x].titulo}
                         aria-label={`${TEXTOS[x].titulo}: ${e.nombre}`} onClick={() => setAccion({ empleado: e, accion: x })}>
-                        <Icono size={16} aria-hidden />{x !== 'desactivar' && <span>{TEXTOS[x].boton}</span>}
+                        <Icono size={16} aria-hidden />{!soloIcono && <span>{TEXTOS[x].boton}</span>}
                       </button>
                     })}
                     <button type="button" className="icono" disabled={propia} title={propia ? 'No puedes cambiar tu propio rol' : 'Cambiar rol'}

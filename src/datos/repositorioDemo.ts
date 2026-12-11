@@ -185,6 +185,7 @@ export function crearRepositorioDemo(inicial: Datos = crearDatosDemo()): Reposit
       const ahoraFecha = new Date()
       const error = errorAccionAcceso({ accion, actorId: yo.id, empleado, accesoActivo: c.accesoActivo, vinculada: c.vinculada, invitacion: c.invitacion, motivo, ahora: ahoraFecha })
       if (error) throw new ErrorPortal(error)
+      if (accion === 'sincronizar') return // la demostración no tiene Supabase Auth: no hay nada que sincronizar
       if (accion === 'invitar' || accion === 'reenviar') {
         c.invitacion = { enviada: ahoraFecha.toISOString(), vence: new Date(ahoraFecha.getTime() + HORAS_INVITACION * 3_600_000).toISOString(), abierta: true }
       } else {

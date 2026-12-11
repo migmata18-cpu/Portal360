@@ -1,4 +1,5 @@
-// Edge Function «gestionar-acceso» (Deno, Supabase). Invita, reenvía, desactiva y reactiva cuentas.
+// Edge Function «gestionar-acceso» (Deno, Supabase). Invita, reenvía, desactiva, reactiva y
+// sincroniza (vuelve a aplicar en Auth el bloqueo que indica la base) las cuentas.
 // La clave service_role la pone Supabase en el entorno de la función: nunca llega al navegador.
 //
 // Variables (Supabase → Edge Functions → Secrets):
@@ -38,7 +39,11 @@ Deno.serve(async (req) => {
     },
     invitar: async (correo, redirigirA) => {
       const { error } = await admin.auth.admin.inviteUserByEmail(correo, { redirectTo: redirigirA })
-      return { error: error ? { message: error.message, status: error.status } : null }
+      return { error: error ? { message: error.message, status: error.status, code: error.code } : null }
+    },
+    recuperar: async (correo, redirigirA) => {
+      const { error } = await admin.auth.resetPasswordForEmail(correo, { redirectTo: redirigirA })
+      return { error: error ? { message: error.message, status: error.status, code: error.code } : null }
     },
     bloquear: async (id, bloquear) => {
       const { error } = await admin.auth.admin.updateUserById(id, { ban_duration: bloquear ? '876000h' : 'none' })

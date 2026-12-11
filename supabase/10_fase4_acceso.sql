@@ -4,16 +4,21 @@
 -- falla, no se aplica nada. No borra ni modifica datos de empleados, salvo:
 --   * agrega la columna empleados.acceso_activo (todas las fichas quedan con acceso, como hoy);
 --   * fija configuracion.separacion_estricta = true (ahora es la única regla posible).
--- Supabase avisará de «operaciones destructivas» por un `drop policy`: reemplaza la política
--- de lectura de empleados por una equivalente que además respeta el acceso desactivado.
+-- Antes: supabase/respaldo-fase4/1_respaldo.sql (respaldo de estructura y datos). Para volver
+-- atrás: respaldo-fase4/2_revertir.sql y 3_restaurar_datos.sql (docs/respaldo-fase4.md).
+-- Supabase avisará de «operaciones destructivas» por un `drop policy` y un `drop trigger`:
+-- reemplazan la política de lectura de empleados y el trigger de vínculo por versiones más estrictas.
 --
 -- Qué agrega:
 --   1. Acceso desactivable por ficha: una cuenta desactivada deja de ver y hacer cualquier cosa
 --      en la base de inmediato, aunque conserve un token válido.
---   2. Separación estricta: quien calculó o revisó un bono nunca lo aprueba, aunque sea la única
+--   2. Nunca queda Portal360 sin una persona de RR. HH. que pueda entrar, ni siquiera con
+--      operaciones simultáneas (candado común + trigger en empleados).
+--   3. Separación estricta: quien calculó o revisó un bono nunca lo aprueba, aunque sea la única
 --      persona activa en RR. HH.
---   3. Invitaciones y cambios de acceso (solo inserción, visibles para RR. HH.).
---   4. Funciones para la aplicación (mi_cuenta, estado_accesos, crear_empleado) y funciones
+--   4. Invitaciones y cambios de acceso (solo inserción, visibles para RR. HH.). Una cuenta solo se
+--      vincula con una invitación vigente; la invitación se reserva antes de enviar el correo.
+--   5. Funciones para la aplicación (mi_cuenta, estado_accesos, crear_empleado) y funciones
 --      que solo puede usar el servidor (Edge Function gestionar-acceso).
 -- =====================================================================
 begin;
@@ -66,6 +71,76 @@ begin
   return new;
 end $$;
 
+-- Todas las operaciones que cambian quién tiene acceso o quién es de RR. HH. se hacen de una en
+-- una: toman primero este candado (dura hasta el final de la transacción) y solo después
+-- comprueban quién actúa. Así, si dos personas de RR. HH. se desactivan a la vez, la segunda
+-- operación espera, ve que ya no tiene acceso y se rechaza.
+create function privado.bloquear_accesos() returns void
+language sql volatile set search_path = '' as $$
+  select pg_advisory_xact_lock(360004)
+$$;
+
+-- Nunca puede quedar Portal360 sin una persona de RR. HH. que pueda entrar: ficha activa, acceso
+-- activo y cuenta vinculada. Vale para cualquier vía (aplicación, servidor o SQL Editor), y también
+-- si se borra su cuenta en Authentication (el vínculo pasaría a NULL).
+create function privado.conservar_rrhh() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not (old.rol = 'admin' and old.activo and old.acceso_activo and old.auth_user_id is not null) then
+    return case when tg_op = 'DELETE' then old else new end;
+  end if;
+  if tg_op = 'UPDATE' and new.rol = 'admin' and new.activo and new.acceso_activo and new.auth_user_id is not null then
+    return new;
+  end if;
+  perform privado.bloquear_accesos();
+  -- Consulta nueva después del candado: ve lo que otras operaciones ya confirmaron.
+  if not exists (select 1 from public.empleados
+                 where id <> old.id and rol = 'admin' and activo and acceso_activo and auth_user_id is not null) then
+    raise exception 'Debe quedar al menos una persona de RR. HH. con acceso activo.' using errcode = '23514';
+  end if;
+  return case when tg_op = 'DELETE' then old else new end;
+end $$;
+create trigger empleados_conservar_rrhh before update or delete on public.empleados
+  for each row execute function privado.conservar_rrhh();
+
+-- Las dos funciones de la fase 3 que pueden quitarle el acceso o el rol a otra persona toman el
+-- mismo candado antes de comprobar quién actúa. Su comportamiento no cambia.
+create or replace function public.actualizar_empleado(p_id uuid, p_nombre text, p_cargo_id integer, p_departamento_id smallint,
+  p_supervisor_id uuid, p_dias_vacaciones integer, p_activo boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_yo uuid;
+  e public.empleados;
+begin
+  perform privado.bloquear_accesos();
+  v_yo := privado.exigir_rrhh();
+  select * into e from public.empleados where id = p_id for update;
+  if not found then raise exception 'La ficha no existe.' using errcode = 'P0002'; end if;
+  if p_id = v_yo and (p_activo is distinct from e.activo or p_dias_vacaciones is distinct from e.dias_vacaciones) then
+    raise exception 'No puedes cambiar tu propio estado ni tu saldo de vacaciones.' using errcode = '42501';
+  end if;
+  if not p_activo and e.activo and exists (select 1 from public.empleados where supervisor_id = p_id and activo) then
+    raise exception 'Reasigna primero a las personas que supervisa.' using errcode = '23514';
+  end if;
+  update public.empleados set nombre = privado.exigir_texto(p_nombre, 3, 'Escribe el nombre.'), cargo_id = p_cargo_id,
+    departamento_id = p_departamento_id, supervisor_id = p_supervisor_id, dias_vacaciones = p_dias_vacaciones, activo = p_activo
+  where id = p_id;
+end $$;
+
+create or replace function public.cambiar_rol(p_id uuid, p_rol public.rol_app) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_yo uuid;
+begin
+  perform privado.bloquear_accesos();
+  v_yo := privado.exigir_rrhh();
+  if p_id = v_yo then raise exception 'No puedes cambiar tu propio rol.' using errcode = '42501'; end if;
+  if p_rol = 'trabajador' and exists (select 1 from public.empleados where supervisor_id = p_id and activo) then
+    raise exception 'Reasigna primero a las personas que supervisa.' using errcode = '23514';
+  end if;
+  update public.empleados set rol = p_rol where id = p_id;
+  if not found then raise exception 'La ficha no existe.' using errcode = 'P0002'; end if;
+end $$;
+
 -- ---------------------------------------------------------------------
 -- 2. Separación estricta de funciones en bonos
 -- ---------------------------------------------------------------------
@@ -103,7 +178,8 @@ alter table public.configuracion add constraint configuracion_separacion_estrict
 -- ---------------------------------------------------------------------
 -- 3. Invitaciones y cambios de acceso (solo inserción salvo el cierre de una invitación)
 -- ---------------------------------------------------------------------
-create type public.estado_invitacion as enum ('Enviada', 'Aceptada', 'Revocada');
+-- Fallida: se reservó, pero Supabase no pudo enviar el correo (no existe ningún enlace válido).
+create type public.estado_invitacion as enum ('Enviada', 'Aceptada', 'Revocada', 'Fallida');
 
 create table public.invitaciones (
   id uuid primary key default gen_random_uuid(),
@@ -154,18 +230,30 @@ create trigger invitaciones_protegidas before update or delete on public.invitac
 create trigger invitaciones_auditoria after insert or update or delete on public.invitaciones for each row execute function privado.auditar();
 create trigger cambios_acceso_auditoria after insert or update or delete on public.cambios_acceso for each row execute function privado.auditar();
 
--- Al vincularse la cuenta (correo confirmado), la invitación abierta queda «Aceptada».
+-- Vínculo de una cuenta de Auth con su ficha. Desde la fase 4 SOLO con una invitación vigente:
+-- abierta («Enviada»), sin vencer, para esa ficha y ese correo, con la ficha y el acceso activos.
+-- Un enlace de una invitación vencida, revocada, reemplazada o fallida no vincula nada aunque
+-- Supabase Auth todavía lo aceptara: la cuenta queda «sin ficha» y Portal360 no la deja entrar.
+-- Se revisa al confirmar el correo y en cada inicio de sesión (por si la cuenta ya existía en Auth).
 create or replace function privado.vincular_usuario() returns trigger
 language plpgsql security definer set search_path = '' as $$
+declare v_empleado uuid;
 begin
   if new.email is null or new.email_confirmed_at is null then return new; end if;
-  update public.empleados set auth_user_id = new.id
-  where correo = lower(new.email) and auth_user_id is null and activo;
-  update public.invitaciones i set estado = 'Aceptada'
-  from public.empleados e
-  where e.id = i.empleado_id and e.auth_user_id = new.id and i.estado = 'Enviada';
+  if exists (select 1 from public.empleados where auth_user_id = new.id) then return new; end if;
+  select e.id into v_empleado
+  from public.empleados e join public.invitaciones i on i.empleado_id = e.id
+  where e.correo = lower(new.email) and e.auth_user_id is null and e.activo and e.acceso_activo
+    and i.estado = 'Enviada' and i.vence_en > now() and i.correo = e.correo
+  for update of e;
+  if v_empleado is null then return new; end if;
+  update public.empleados set auth_user_id = new.id where id = v_empleado;
+  update public.invitaciones set estado = 'Aceptada' where empleado_id = v_empleado and estado = 'Enviada';
   return new;
 end $$;
+drop trigger portal360_vincular_usuario on auth.users;
+create trigger portal360_vincular_usuario after insert or update of email_confirmed_at, last_sign_in_at on auth.users
+  for each row execute function privado.vincular_usuario();
 
 alter table public.invitaciones enable row level security;
 alter table public.cambios_acceso enable row level security;
@@ -260,47 +348,50 @@ begin
   return v;
 end $$;
 
--- Paso 1 de una invitación: valida y devuelve el correo. No registra nada todavía.
-create function public.acceso_preparar_invitacion(p_actor_auth uuid, p_empleado uuid, p_reenvio boolean)
-returns table (correo text, nombre text)
+-- Paso 1 de una invitación: valida, cierra la anterior y RESERVA la nueva antes de enviar el correo.
+-- Con el candado y la ficha bloqueada, dos invitaciones simultáneas a la misma persona no pueden
+-- pasar las dos: la segunda espera, ve la reservada y se rechaza. Si Supabase no logra enviar el
+-- correo, la Edge Function la marca «Fallida» (paso 2); si la función se cae antes, queda como
+-- pendiente sin enlace (no da acceso) y RR. HH. puede reenviarla.
+create function public.acceso_preparar_invitacion(p_actor_auth uuid, p_empleado uuid, p_reenvio boolean, p_horas integer)
+returns table (invitacion_id uuid, correo text, nombre text)
 language plpgsql security definer set search_path = '' as $$
 declare
-  v_actor uuid := privado.exigir_rrhh_por_auth(p_actor_auth);
+  v_actor uuid;
   e public.empleados;
   v_abierta public.invitaciones;
+  v_id uuid;
 begin
-  select * into e from public.empleados where id = p_empleado for update;
+  perform privado.bloquear_accesos();
+  v_actor := privado.exigir_rrhh_por_auth(p_actor_auth);
+  if p_horas is null or p_horas not between 1 and 168 then raise exception 'Vigencia de invitación no válida.' using errcode = '22023'; end if;
+  select * into e from public.empleados where id = p_empleado for no key update;
   if not found then raise exception 'La ficha no existe.' using errcode = 'P0002'; end if;
   if e.id = v_actor then raise exception 'No puedes invitar ni gestionar tu propia cuenta.' using errcode = '42501'; end if;
   if not e.activo then raise exception 'La ficha está inactiva: no se puede invitar.' using errcode = '23514'; end if;
   if not e.acceso_activo then raise exception 'El acceso está desactivado: reactívalo antes de invitar.' using errcode = '23514'; end if;
   if e.auth_user_id is not null then raise exception 'Esta persona ya tiene una cuenta activa.' using errcode = '23514'; end if;
-  select * into v_abierta from public.invitaciones where empleado_id = e.id and estado = 'Enviada';
+  select * into v_abierta from public.invitaciones i where i.empleado_id = e.id and i.estado = 'Enviada';
   if found and v_abierta.vence_en > now() and not p_reenvio then
     raise exception 'Ya hay una invitación vigente. Usa «Reenviar» si la persona no la recibió.' using errcode = '23514';
   end if;
   if found and v_abierta.enviada_en > now() - interval '2 minutes' then
     raise exception 'Espera unos minutos antes de reenviar la invitación.' using errcode = '23514';
   end if;
-  return query select e.correo, e.nombre;
+  update public.invitaciones i set estado = 'Revocada' where i.empleado_id = e.id and i.estado = 'Enviada';
+  insert into public.invitaciones (empleado_id, correo, enviada_por, vence_en)
+  values (e.id, e.correo, v_actor, now() + make_interval(hours => p_horas))
+  returning id into v_id;
+  return query select v_id, e.correo, e.nombre;
 end $$;
 
--- Paso 2: la Edge Function ya envió el correo; se registra (y se cierra la anterior, si existía).
-create function public.acceso_registrar_invitacion(p_actor_auth uuid, p_empleado uuid, p_horas integer) returns uuid
+-- Paso 2, solo si Supabase no pudo enviar el correo: la invitación reservada queda «Fallida».
+create function public.acceso_anular_invitacion(p_actor_auth uuid, p_invitacion uuid) returns void
 language plpgsql security definer set search_path = '' as $$
-declare
-  v_actor uuid := privado.exigir_rrhh_por_auth(p_actor_auth);
-  v_id uuid;
 begin
-  if p_empleado = v_actor then raise exception 'No puedes invitar ni gestionar tu propia cuenta.' using errcode = '42501'; end if;
-  if p_horas is null or p_horas not between 1 and 168 then raise exception 'Vigencia de invitación no válida.' using errcode = '22023'; end if;
-  update public.invitaciones set estado = 'Revocada' where empleado_id = p_empleado and estado = 'Enviada';
-  insert into public.invitaciones (empleado_id, correo, enviada_por, vence_en)
-  select e.id, e.correo, v_actor, now() + make_interval(hours => p_horas) from public.empleados e
-  where e.id = p_empleado and e.activo and e.acceso_activo and e.auth_user_id is null
-  returning id into v_id;
-  if v_id is null then raise exception 'La ficha ya no admite invitaciones.' using errcode = '23514'; end if;
-  return v_id;
+  perform privado.bloquear_accesos();
+  perform privado.exigir_rrhh_por_auth(p_actor_auth);
+  update public.invitaciones set estado = 'Fallida' where id = p_invitacion and estado = 'Enviada';
 end $$;
 
 -- Desactiva o reactiva el acceso. Devuelve el id de Auth de la persona (o null si aún no tiene
@@ -308,11 +399,13 @@ end $$;
 create function public.acceso_cambiar(p_actor_auth uuid, p_empleado uuid, p_activo boolean, p_motivo text) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
-  v_actor uuid := privado.exigir_rrhh_por_auth(p_actor_auth);
+  v_actor uuid;
   e public.empleados;
 begin
+  perform privado.bloquear_accesos();
+  v_actor := privado.exigir_rrhh_por_auth(p_actor_auth);
   if p_activo is null then raise exception 'Indica si se activa o desactiva el acceso.' using errcode = '22023'; end if;
-  select * into e from public.empleados where id = p_empleado for update;
+  select * into e from public.empleados where id = p_empleado for no key update;
   if not found then raise exception 'La ficha no existe.' using errcode = 'P0002'; end if;
   if e.id = v_actor then raise exception 'No puedes desactivar ni reactivar tu propia cuenta.' using errcode = '42501'; end if;
   if e.acceso_activo = p_activo then
@@ -327,18 +420,36 @@ begin
   return e.auth_user_id;
 end $$;
 
+-- Recuperación: qué estado debe tener la cuenta en Supabase Auth según la base. La Edge Function
+-- lo aplica (acción «sincronizar») cuando un bloqueo o desbloqueo anterior falló en Auth. Es
+-- idempotente: se puede repetir sin efectos secundarios. La base manda: sin ficha activa o sin
+-- acceso activo, la cuenta debe quedar bloqueada.
+create function public.acceso_estado_auth(p_actor_auth uuid, p_empleado uuid) returns table (auth_user_id uuid, bloquear boolean)
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_actor uuid := privado.exigir_rrhh_por_auth(p_actor_auth);
+  e public.empleados;
+begin
+  select * into e from public.empleados where id = p_empleado;
+  if not found then raise exception 'La ficha no existe.' using errcode = 'P0002'; end if;
+  if e.id = v_actor then raise exception 'No puedes desactivar ni reactivar tu propia cuenta.' using errcode = '42501'; end if;
+  if e.auth_user_id is null then raise exception 'Esta persona todavía no tiene una cuenta en Supabase Auth.' using errcode = '23514'; end if;
+  return query select e.auth_user_id, not (e.activo and e.acceso_activo);
+end $$;
+
 -- ---------------------------------------------------------------------
 -- 5. Permisos de ejecución (todo lo nuevo nace sin permisos)
 -- ---------------------------------------------------------------------
 revoke all on function public.mi_cuenta(), public.estado_accesos(),
   public.crear_empleado(text, text, integer, smallint, public.rol_app, uuid, date, integer),
-  public.acceso_preparar_invitacion(uuid, uuid, boolean), public.acceso_registrar_invitacion(uuid, uuid, integer),
-  public.acceso_cambiar(uuid, uuid, boolean, text), privado.exigir_rrhh_por_auth(uuid), privado.proteger_invitacion()
+  public.acceso_preparar_invitacion(uuid, uuid, boolean, integer), public.acceso_anular_invitacion(uuid, uuid),
+  public.acceso_cambiar(uuid, uuid, boolean, text), public.acceso_estado_auth(uuid, uuid),
+  privado.exigir_rrhh_por_auth(uuid), privado.proteger_invitacion(), privado.bloquear_accesos(), privado.conservar_rrhh()
   from public, anon, authenticated;
 grant execute on function public.mi_cuenta(), public.estado_accesos(),
   public.crear_empleado(text, text, integer, smallint, public.rol_app, uuid, date, integer) to authenticated;
-grant execute on function public.acceso_preparar_invitacion(uuid, uuid, boolean), public.acceso_registrar_invitacion(uuid, uuid, integer),
-  public.acceso_cambiar(uuid, uuid, boolean, text), privado.exigir_rrhh_por_auth(uuid) to service_role;
+grant execute on function public.acceso_preparar_invitacion(uuid, uuid, boolean, integer), public.acceso_anular_invitacion(uuid, uuid),
+  public.acceso_cambiar(uuid, uuid, boolean, text), public.acceso_estado_auth(uuid, uuid), privado.exigir_rrhh_por_auth(uuid) to service_role;
 grant select on public.invitaciones, public.cambios_acceso to service_role;
 
 commit;

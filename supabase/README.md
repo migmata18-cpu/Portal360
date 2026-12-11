@@ -19,14 +19,15 @@ depender todavía de Supabase (eso será la fase 4).
 | `07_datos_demo.sql` | Datos ficticios del modo demostración (12 empleados). **Generado**: `npm run semilla:sql`. |
 | `08_usuarios_demo.sql` | Vincula las 4 cuentas de prueba con sus fichas. No crea usuarios ni contraseñas. |
 | `09_verificacion.sql` | **Solo lectura.** 15 comprobaciones finales; todas deben decir «OK». |
-| `pruebas/` | Pruebas automáticas con PostgreSQL local (PGlite): `npm run test:sql`. |
+| `pruebas/` | Pruebas automáticas con PostgreSQL local (PGlite): `npm run test:sql`. `concurrencia.mjs`: operaciones simultáneas reales con un PostgreSQL 17 local temporal. |
 | `REVISION.md` | Revisión de seguridad previa a la ejecución remota, riesgos y dependencias de Edge Functions. |
 | `PRUEBAS_REALES.md` | Procedimiento para probar en Supabase la concurrencia, Auth, la API y Storage. |
 | `remoto/` | Respaldo, script de pruebas reales (`pruebas-reales.mjs`) y restauración de los datos de demostración. |
 | `DIAGRAMA.md` | Diagrama de relaciones de las 52 tablas. |
 | `10_fase4_acceso.sql` | **Fase 4 (sin ejecutar).** Acceso desactivable, invitaciones, separación estricta y funciones de cuenta. |
-| `11_verificacion_fase4.sql` | **Solo lectura.** Comprobaciones de la migración 10. |
-| `functions/gestionar-acceso/` | Edge Function: invitar, reenviar, desactivar y reactivar cuentas (servidor). |
+| `11_verificacion_fase4.sql` | **Solo lectura.** 18 comprobaciones de la migración 10 (la 18 se puede repetir para revisar que Auth coincide con la base). |
+| `respaldo-fase4/` | Respaldo de estructura y datos **antes** de la migración 10, reversión a la fase 3 y restauración de datos (`docs/respaldo-fase4.md`). |
+| `functions/gestionar-acceso/` | Edge Function: invitar, reenviar, desactivar, reactivar y sincronizar con Auth (servidor). |
 | `plantillas-correo/` | Correos de invitación y recuperación en español para Supabase Auth. |
 
 Configuración de la fase 4 paso a paso: `docs/fase4-configuracion.md`.
