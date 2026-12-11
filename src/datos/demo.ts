@@ -3,7 +3,7 @@ import { esLaborable } from '@/dominio/calendario'
 import { crearConfiguracion } from '@/dominio/configuracion'
 import { crearRuta, plantillasIniciales, reconocimientosNuevos } from '@/dominio/induccion'
 import type {
-  Configuracion, Datos, Departamento, Empleado, EstadoSolicitud, EstadoTarea, PlantillaInduccion, Reconocimiento, Rol,
+  Acceso, Configuracion, Datos, Departamento, Empleado, EstadoSolicitud, EstadoTarea, PlantillaInduccion, Reconocimiento, Rol,
   RutaInduccion, Solicitud, Soporte, TipoSolicitud,
 } from '@/tipos'
 import { desdeHoy, sumarDias } from '@/utilidades/fechas'
@@ -27,7 +27,23 @@ const emp = (
   ingreso: desdeHoy(-antiguedad), diasVacaciones, activo,
 })
 
-const enRuta = (r: RutaInduccion, dia: number, hora = 15) => `${sumarDias(r.inicio, dia - 1)}T${hora}:00:00.000Z`
+/**
+ * Cuentas ficticias de la demostración: las cuatro cuentas de prueba están activas, Camila tiene una
+ * invitación simulada pendiente y Sofía (ficha inactiva) aparece con el acceso desactivado.
+ * En la demostración nunca se envían correos.
+ */
+export function accesosDemo(empleados: Empleado[]): Acceso[] {
+  const conCuenta = new Set<string>(CUENTAS_DEMO.map((c) => c.id))
+  return empleados.map((e): Acceso => {
+    const base: Acceso = { empleadoId: e.id, estado: 'Sin cuenta', accesoActivo: true, invitacionEnviada: null, invitacionVence: null, invitacionVencida: false, ultimoAcceso: null }
+    if (!e.activo) return { ...base, estado: 'Acceso desactivado' }
+    if (conCuenta.has(e.id)) return { ...base, estado: 'Cuenta activa', ultimoAcceso: `${desdeHoy(-1)}T13:00:00.000Z` }
+    if (e.id === 'e3') return { ...base, estado: 'Invitación pendiente', invitacionEnviada: `${desdeHoy(0)}T12:00:00.000Z`, invitacionVence: `${desdeHoy(1)}T12:00:00.000Z` }
+    return base
+  })
+}
+
+const enRuta =(r: RutaInduccion, dia: number, hora = 15) => `${sumarDias(r.inicio, dia - 1)}T${hora}:00:00.000Z`
 const archivoPara = (evidencia: string) => ({ nombre: `${normalizar(evidencia).replace(/[^a-z0-9]+/g, '-')}.pdf`, tamano: 163_840, tipo: 'application/pdf' })
 
 /** Aplica estados a las tareas de una etapa: entregadas el día indicado y validadas al día siguiente. */
@@ -200,7 +216,11 @@ export function crearDatosDemo(): Datos {
     ausencias: [], // se calculan según quién mira
     plantilla: {},
     configuracion,
+    accesos: [],
+    cargos: [],
   }
+  datos.accesos = accesosDemo(datos.empleados)
+  datos.cargos = [...new Set(datos.empleados.map((e) => e.cargo))].sort((a, b) => a.localeCompare(b, 'es'))
   datos.bonos = bonosDemo(datos)
   datos.compensaciones = compensacionesDemo(datos.empleados)
   return datos

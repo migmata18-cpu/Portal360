@@ -27,7 +27,7 @@ export function crearConfiguracion(anio = new Date().getFullYear()): Configuraci
     desempeno: { categorias: structuredClone(CATEGORIAS_PREDETERMINADAS), umbralBono: 75 },
     induccion: { maxCorrecciones: 1 },
     vacaciones: structuredClone(MINIMOS_LEGALES),
-    bonos: { separacionEstricta: false },
+    bonos: { separacionEstricta: true }, // fija desde la fase 4
   }
 }
 

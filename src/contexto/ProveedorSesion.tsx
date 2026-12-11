@@ -1,29 +1,42 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import type { Repositorio } from '@/datos/repositorio'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { obtenerCliente } from '@/autenticacion/cliente'
+import { ENTORNO } from '@/autenticacion/entorno'
+import { mensajeCuenta } from '@/autenticacion/mensajes'
+import { crearRepositorioSupabase, leerMiCuenta } from '@/autenticacion/repositorioSupabase'
+import { AccesoDenegado, ErrorPortal, type Repositorio } from '@/datos/repositorio'
 import { crearRepositorioDemo } from '@/datos/repositorioDemo'
 import { crearConfiguracion } from '@/dominio/configuracion'
 import type { Datos } from '@/tipos'
-import { Contexto, type ContextoSesion } from './sesion'
+import { Contexto, type Acciones, type ContextoSesion } from './sesion'
 
 const CLAVE = 'portal360-cuenta-demo'
-const VACIO: Datos = { empleados: [], solicitudes: [], inducciones: [], plantillas: [], reconocimientos: [], matrices: [], objetivos: [], ciclos: [], evaluaciones: [], planes: [], bonos: [], tasas: [], verificaciones: [], distinciones: [], compensaciones: [], postergaciones: [], estimaciones: [], incidencias: [], soportes: [], ausencias: [], plantilla: {}, configuracion: crearConfiguracion() }
-const repositorioPredeterminado = crearRepositorioDemo()
+const VACIO: Datos = { empleados: [], solicitudes: [], inducciones: [], plantillas: [], reconocimientos: [], matrices: [], objetivos: [], ciclos: [], evaluaciones: [], planes: [], bonos: [], tasas: [], verificaciones: [], distinciones: [], compensaciones: [], postergaciones: [], estimaciones: [], incidencias: [], soportes: [], ausencias: [], plantilla: {}, configuracion: crearConfiguracion(), accesos: [], cargos: [] }
 
-function leerCuenta(): string | null {
-  try {
-    return sessionStorage.getItem(CLAVE)
-  } catch {
-    return null
-  }
+/** Minutos sin actividad tras los que se cierra la sesión real. */
+export const MINUTOS_INACTIVIDAD = 30
+/** Cada cuánto se vuelve a comprobar en la base que la cuenta sigue habilitada. */
+const MINUTOS_VERIFICACION = 5
+
+interface PropsNucleo {
+  modo: ContextoSesion['modo']
+  usuarioId: string | null
+  repositorio: Repositorio | null
+  verificando: boolean
+  mensajeAcceso: string | null
+  iniciar: (id: string) => void
+  salir: () => void
+  /** La base o la demostración rechazaron la sesión: se cierra y se explica el motivo. */
+  denegar: (mensaje: string) => void
+  children: ReactNode
 }
 
-// MODO DE DEMOSTRACIÓN: recuerda la cuenta elegida, pero no autentica.
-// El rol nunca se elige: sale de la ficha del empleado.
-export function ProveedorSesion({ children, repositorio = repositorioPredeterminado }: { children: ReactNode; repositorio?: Repositorio }) {
-  const [usuarioId, setUsuarioId] = useState<string | null>(leerCuenta)
+/** Parte común a los dos modos: carga lo que la persona puede ver y expone las acciones. */
+function Nucleo({ modo, usuarioId, repositorio, verificando, mensajeAcceso, iniciar, salir, denegar, children }: PropsNucleo) {
   const [cargados, setCargados] = useState<{ para: string; datos: Datos } | null>(null)
   const [aviso, setAviso] = useState<ContextoSesion['aviso']>(null)
-
+  const [salidaVoluntaria, setSalidaVoluntaria] = useState(false)
+  if (usuarioId && salidaVoluntaria) setSalidaVoluntaria(false)
   const avisar = useCallback((texto: string) => setAviso({ id: Date.now(), texto }), [])
 
   useEffect(() => {
@@ -32,93 +45,206 @@ export function ProveedorSesion({ children, repositorio = repositorioPredetermin
     return () => clearTimeout(t)
   }, [aviso])
 
-  useEffect(() => {
-    if (!usuarioId) return
-    let vigente = true
-    void repositorio.cargar(usuarioId).then((datos) => { if (vigente) setCargados({ para: usuarioId, datos }) })
-    return () => { vigente = false }
-  }, [usuarioId, repositorio])
+  const leer = useCallback(async (id: string, repo: Repositorio) => {
+    try {
+      const datos = await repo.cargar(id)
+      return datos
+    } catch (e) {
+      denegar(e instanceof ErrorPortal ? e.message : 'No se pudo cargar tu información. Inicia sesión de nuevo.')
+      return null
+    }
+  }, [denegar])
 
-  const guardarCuenta = (id: string | null) => {
+  useEffect(() => {
+    if (!usuarioId || !repositorio) return
+    let vigente = true
+    void leer(usuarioId, repositorio).then((datos) => { if (vigente && datos) setCargados({ para: usuarioId, datos }) })
+    return () => { vigente = false }
+  }, [usuarioId, repositorio, leer])
+
+  const recargar = useCallback(async () => {
+    if (!usuarioId || !repositorio) return
+    const datos = await leer(usuarioId, repositorio)
+    if (datos) setCargados({ para: usuarioId, datos })
+  }, [usuarioId, repositorio, leer])
+
+  const datos = usuarioId && cargados?.para === usuarioId ? cargados.datos : null
+  const usuario = datos?.empleados.find((e) => e.id === usuarioId) ?? null
+
+  // Cada acción se ejecuta como la persona en sesión y después se vuelve a leer lo que puede ver.
+  const acciones = {} as Record<string, unknown>
+  if (repositorio) {
+    for (const [nombre, accion] of Object.entries(repositorio)) {
+      if (nombre === 'cargar') continue
+      acciones[nombre] = async (...args: unknown[]) => {
+        if (!usuarioId) throw new ErrorPortal('No hay una sesión activa.')
+        try {
+          await (accion as (id: string, ...a: unknown[]) => Promise<void>)(usuarioId, ...args)
+        } catch (e) {
+          if (e instanceof AccesoDenegado) denegar(e.message)
+          throw e
+        }
+        await recargar()
+      }
+    }
+  }
+
+  const valor: ContextoSesion = {
+    ...(datos ?? VACIO),
+    ...(acciones as Acciones),
+    modo,
+    usuario,
+    cargando: verificando || (!!usuarioId && !datos),
+    aviso,
+    mensajeAcceso,
+    avisar,
+    iniciar,
+    salir: () => { setSalidaVoluntaria(true); salir() },
+    salidaVoluntaria,
+    recargar,
+  }
+  return <Contexto value={valor}>{children}</Contexto>
+}
+
+// ---------------------------------------------------------------------------------------------
+// MODO DE DEMOSTRACIÓN: recuerda la cuenta ficticia elegida, pero no autentica ni usa Supabase.
+// El rol nunca se elige: sale de la ficha del empleado.
+// ---------------------------------------------------------------------------------------------
+function leerCuenta(): string | null {
+  try { return sessionStorage.getItem(CLAVE) } catch { return null }
+}
+
+const repositorioDemoPredeterminado = crearRepositorioDemo()
+
+function ProveedorDemo({ children, repositorio }: { children: ReactNode; repositorio: Repositorio }) {
+  const [usuarioId, setUsuarioId] = useState<string | null>(leerCuenta)
+  const [mensaje, setMensaje] = useState<string | null>(null)
+
+  const guardarCuenta = useCallback((id: string | null) => {
     setUsuarioId(id)
+    if (id) setMensaje(null)
     try {
       if (id) sessionStorage.setItem(CLAVE, id)
       else sessionStorage.removeItem(CLAVE)
     } catch {
       // Sin almacenamiento, la sesión dura hasta recargar la página.
     }
-  }
+  }, [])
+  const denegar = useCallback((texto: string) => { guardarCuenta(null); setMensaje(texto) }, [guardarCuenta])
 
-  const datos = usuarioId && cargados?.para === usuarioId ? cargados.datos : null
-  const usuario = datos?.empleados.find((e) => e.id === usuarioId) ?? null
+  return (
+    <Nucleo modo="demo" usuarioId={usuarioId} repositorio={repositorio} verificando={false} mensajeAcceso={mensaje}
+      iniciar={guardarCuenta} salir={() => guardarCuenta(null)} denegar={denegar}>
+      {children}
+    </Nucleo>
+  )
+}
 
-  // Ejecuta una acción como la persona en sesión y vuelve a leer lo que puede ver.
-  const como = <A extends unknown[]>(accion: (usuarioId: string, ...args: A) => Promise<void>) =>
-    async (...args: A) => {
-      if (!usuarioId) throw new Error('No hay una sesión activa.')
-      await accion(usuarioId, ...args)
-      const nuevos = await repositorio.cargar(usuarioId)
-      setCargados({ para: usuarioId, datos: nuevos })
+// ---------------------------------------------------------------------------------------------
+// MODO AUTENTICADO: Supabase Auth. La identidad y el rol salen de la base (mi_cuenta), nunca del navegador.
+// ---------------------------------------------------------------------------------------------
+type Fase = { tipo: 'iniciando' } | { tipo: 'fuera' } | { tipo: 'dentro'; empleadoId: string }
+
+function ProveedorAutenticado({ children }: { children: ReactNode }) {
+  const [fase, setFase] = useState<Fase>({ tipo: 'iniciando' })
+  const [mensaje, setMensaje] = useState<string | null>(null)
+  const [repositorio, setRepositorio] = useState<Repositorio | null>(null)
+  const cliente = useRef<SupabaseClient | null>(null)
+
+  const cerrar = useCallback(async (texto: string | null) => {
+    setMensaje(texto)
+    setFase({ tipo: 'fuera' })
+    await cliente.current?.auth.signOut({ scope: 'local' }).catch(() => undefined)
+  }, [])
+
+  /** Comprueba en la base que la cuenta en sesión sigue vinculada, activa y con acceso. */
+  const comprobar = useCallback(async (haySesion: boolean) => {
+    const c = cliente.current
+    if (!c || !haySesion) { setFase((f) => (f.tipo === 'fuera' ? f : { tipo: 'fuera' })); return }
+    try {
+      const cuenta = await leerMiCuenta(c)
+      if (cuenta.estado === 'activa' && cuenta.empleadoId) {
+        const id = cuenta.empleadoId
+        setMensaje(null)
+        setFase((f) => (f.tipo === 'dentro' && f.empleadoId === id ? f : { tipo: 'dentro', empleadoId: id }))
+      } else {
+        await cerrar(mensajeCuenta(cuenta.estado === 'activa' ? 'sin_ficha' : cuenta.estado))
+      }
+    } catch (e) {
+      await cerrar(e instanceof ErrorPortal ? e.message : 'No se pudo comprobar tu cuenta. Inicia sesión de nuevo.')
     }
+  }, [cerrar])
 
-  const valor: ContextoSesion = {
-    ...(datos ?? VACIO),
-    usuario,
-    cargando: !!usuarioId && !datos,
-    aviso,
-    avisar,
-    iniciar: guardarCuenta,
-    salir: () => guardarCuenta(null),
-    guardarEmpleado: como(repositorio.guardarEmpleado),
-    crearSolicitud: como(repositorio.crearSolicitud),
-    planificarVacaciones: como(repositorio.planificarVacaciones),
-    cargarSoporte: como(repositorio.cargarSoporte),
-    revisarSoporte: como(repositorio.revisarSoporte),
-    guardarConfiguracion: como(repositorio.guardarConfiguracion),
-    resolverSolicitud: como(repositorio.resolverSolicitud),
-    guardarAvatar: como(repositorio.guardarAvatar),
-    guardarPlantilla: como(repositorio.guardarPlantilla),
-    asignarInduccion: como(repositorio.asignarInduccion),
-    entregarTarea: como(repositorio.entregarTarea),
-    revisarTarea: como(repositorio.revisarTarea),
-    observarTarea: como(repositorio.observarTarea),
-    extenderPlazo: como(repositorio.extenderPlazo),
-    anularReconocimiento: como(repositorio.anularReconocimiento),
-    guardarMatriz: como(repositorio.guardarMatriz),
-    cambiarEstadoMatriz: como(repositorio.cambiarEstadoMatriz),
-    guardarObjetivo: como(repositorio.guardarObjetivo),
-    registrarAvance: como(repositorio.registrarAvance),
-    presentarEvidencia: como(repositorio.presentarEvidencia),
-    guardarCiclo: como(repositorio.guardarCiclo),
-    cerrarCiclo: como(repositorio.cerrarCiclo),
-    asignarEvaluaciones: como(repositorio.asignarEvaluaciones),
-    reasignarEvaluador: como(repositorio.reasignarEvaluador),
-    guardarEvaluacion: como(repositorio.guardarEvaluacion),
-    enviarEvaluacion: como(repositorio.enviarEvaluacion),
-    revisarEvaluacion: como(repositorio.revisarEvaluacion),
-    cerrarEvaluacion: como(repositorio.cerrarEvaluacion),
-    observarEvaluacion: como(repositorio.observarEvaluacion),
-    responderObservacion: como(repositorio.responderObservacion),
-    guardarPlan: como(repositorio.guardarPlan),
-    cambiarEstadoPlan: como(repositorio.cambiarEstadoPlan),
-    registrarTasa: como(repositorio.registrarTasa),
-    verificarCondicion: como(repositorio.verificarCondicion),
-    calcularBonos: como(repositorio.calcularBonos),
-    avanzarBono: como(repositorio.avanzarBono),
-    registrarPago: como(repositorio.registrarPago),
-    anularBono: como(repositorio.anularBono),
-    ajustarPago: como(repositorio.ajustarPago),
-    guardarCondiciones: como(repositorio.guardarCondiciones),
-    registrarSalario: como(repositorio.registrarSalario),
-    registrarPostergacion: como(repositorio.registrarPostergacion),
-    guardarEstimacion: como(repositorio.guardarEstimacion),
-    anularEstimacion: como(repositorio.anularEstimacion),
-    conciliarSaldo: como(repositorio.conciliarSaldo),
-    proponerReconocimiento: como(repositorio.proponerReconocimiento),
-    revisarReconocimiento: como(repositorio.revisarReconocimiento),
-    anularDistincion: como(repositorio.anularDistincion),
-    registrarIncidencia: como(repositorio.registrarIncidencia),
+  useEffect(() => {
+    let vigente = true
+    let cancelar = () => {}
+    obtenerCliente().then((c) => {
+      if (!vigente) return
+      cliente.current = c
+      setRepositorio(crearRepositorioSupabase(c))
+      const { data } = c.auth.onAuthStateChange((evento, sesion) => {
+        // No se llama a Supabase dentro de este aviso (puede bloquear el cliente): se difiere un instante.
+        if (evento === 'SIGNED_OUT') { setFase({ tipo: 'fuera' }); return }
+        if (['INITIAL_SESSION', 'SIGNED_IN', 'TOKEN_REFRESHED', 'USER_UPDATED', 'PASSWORD_RECOVERY'].includes(evento))
+          setTimeout(() => { if (vigente) void comprobar(!!sesion) }, 0)
+      })
+      cancelar = () => data.subscription.unsubscribe()
+    }).catch(() => { if (vigente) { setMensaje('No se pudo conectar con Supabase.'); setFase({ tipo: 'fuera' }) } })
+    return () => { vigente = false; cancelar() }
+  }, [comprobar])
+
+  // Revocación: se vuelve a consultar la base periódicamente y al volver a la pestaña.
+  const dentro = fase.tipo === 'dentro'
+  useEffect(() => {
+    if (!dentro) return
+    const revisar = () => { void cliente.current?.auth.getSession().then(({ data }) => comprobar(!!data.session)) }
+    const intervalo = setInterval(revisar, MINUTOS_VERIFICACION * 60_000)
+    const alVolver = () => { if (document.visibilityState === 'visible') revisar() }
+    document.addEventListener('visibilitychange', alVolver)
+    return () => { clearInterval(intervalo); document.removeEventListener('visibilitychange', alVolver) }
+  }, [dentro, comprobar])
+
+  // Inactividad: cierra la sesión tras MINUTOS_INACTIVIDAD sin interacción.
+  useEffect(() => {
+    if (!dentro) return
+    let ultima = Date.now()
+    const tocar = () => { ultima = Date.now() }
+    const eventos = ['pointerdown', 'keydown', 'scroll', 'touchstart'] as const
+    eventos.forEach((e) => window.addEventListener(e, tocar, { passive: true }))
+    const intervalo = setInterval(() => {
+      if (Date.now() - ultima > MINUTOS_INACTIVIDAD * 60_000) void cerrar('Tu sesión se cerró por inactividad. Inicia sesión de nuevo.')
+    }, 30_000)
+    return () => { eventos.forEach((e) => window.removeEventListener(e, tocar)); clearInterval(intervalo) }
+  }, [dentro, cerrar])
+
+  const denegar = useCallback((texto: string) => { void cerrar(texto) }, [cerrar])
+
+  return (
+    <Nucleo modo="autenticado" usuarioId={fase.tipo === 'dentro' ? fase.empleadoId : null} repositorio={repositorio}
+      verificando={fase.tipo === 'iniciando'} mensajeAcceso={mensaje}
+      iniciar={() => undefined} salir={() => { void cerrar(null) }} denegar={denegar}>
+      {children}
+    </Nucleo>
+  )
+}
+
+/** Configuración del modo autenticado incompleta o insegura: no se recurre a la demostración en silencio. */
+function ConfiguracionInvalida({ problema }: { problema: string }) {
+  return (
+    <main className="acceso-panel" style={{ minHeight: '100svh' }}>
+      <div className="acceso-caja">
+        <h1>Portal360 no está configurado</h1>
+        <p className="alerta" role="alert">{problema}</p>
+        <p className="suave">Revisa las variables de entorno del sitio (consulta docs/fase4-configuracion.md).</p>
+      </div>
+    </main>
+  )
+}
+
+export function ProveedorSesion({ children, repositorio = repositorioDemoPredeterminado }: { children: ReactNode; repositorio?: Repositorio }) {
+  if (ENTORNO.modo === 'autenticado') {
+    if (ENTORNO.problema) return <ConfiguracionInvalida problema={ENTORNO.problema} />
+    return <ProveedorAutenticado>{children}</ProveedorAutenticado>
   }
-
-  return <Contexto value={valor}>{children}</Contexto>
+  return <ProveedorDemo repositorio={repositorio}>{children}</ProveedorDemo>
 }

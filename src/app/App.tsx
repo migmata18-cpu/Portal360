@@ -1,11 +1,13 @@
 import { CircleCheck } from 'lucide-react'
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from 'react-router'
+import { destinoSeguro } from '@/autenticacion/destino'
 import { Cargando } from '@/componentes/Basicos'
 import { ProveedorSesion } from '@/contexto/ProveedorSesion'
 import { useSesion } from '@/contexto/sesion'
-import { INICIO } from '@/dominio/permisos'
 import { Acceso } from '@/modulos/acceso/Acceso'
+import { Activar } from '@/modulos/acceso/Activar'
+import { Recuperar } from '@/modulos/acceso/Recuperar'
 import { CalendarioEquipo, CalendarioRRHH } from '@/modulos/calendario/Calendarios'
 import { Configuracion } from '@/modulos/configuracion/Configuracion'
 import { Documentos } from '@/modulos/documentos/Documentos'
@@ -64,12 +66,15 @@ const PlanificacionVacaciones = lazy(() => vacRRHH().then((m) => ({ default: m.P
 const AlertasVacaciones = lazy(() => vacRRHH().then((m) => ({ default: m.AlertasVacaciones })))
 const HistorialVacaciones = lazy(() => vacRRHH().then((m) => ({ default: m.HistorialVacaciones })))
 const ParametrosVacaciones = lazy(() => vacRRHH().then((m) => ({ default: m.ParametrosVacaciones })))
+const Accesos = lazy(() => import('@/modulos/accesos/Accesos').then((m) => ({ default: m.Accesos })))
 const Billetera = lazy(() => import('@/modulos/bonos/Billetera').then((m) => ({ default: m.Billetera })))
 
+/** Inicio de sesión. Con sesión, lleva al portal del rol (o a la ruta interna pedida, si el rol la permite). */
 function Entrada() {
   const { usuario, cargando } = useSesion()
+  const [parametros] = useSearchParams()
   if (cargando) return <Cargando />
-  return usuario ? <Navigate to={INICIO[usuario.rol]} replace /> : <Acceso />
+  return usuario ? <Navigate to={destinoSeguro(parametros.get('volver'), usuario.rol)} replace /> : <Acceso />
 }
 
 function Aviso() {
@@ -88,6 +93,8 @@ export function App() {
         <Suspense fallback={<Cargando />}>
         <Routes>
           <Route path="/" element={<Entrada />} />
+          <Route path="/recuperar" element={<Recuperar />} />
+          <Route path="/activar" element={<Activar />} />
 
           <Route element={<Proteger roles={['trabajador', 'supervisor', 'admin']} />}>
             <Route element={<PortalPersonal />}>
@@ -121,6 +128,7 @@ export function App() {
             <Route element={<ConsolaRRHH />}>
               <Route path="/rrhh" element={<DashboardRRHH />} />
               <Route path="/rrhh/empleados" element={<Empleados />} />
+              <Route path="/rrhh/accesos" element={<Accesos />} />
               <Route path="/rrhh/solicitudes" element={<Solicitudes modo="gestion" />} />
               <Route path="/rrhh/solicitudes/:id" element={<FichaSolicitud modo="gestion" />} />
               <Route path="/rrhh/calendario" element={<CalendarioRRHH />} />

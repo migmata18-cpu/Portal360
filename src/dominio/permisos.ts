@@ -100,7 +100,7 @@ function bonoSinMontos(b: Bono): Bono {
  */
 export function datosVisibles(datos: Datos, usuarioId: string): Datos {
   const usuario = datos.empleados.find((e) => e.id === usuarioId)
-  const vacio = { solicitudes: [], inducciones: [], plantillas: [], reconocimientos: [], matrices: [], objetivos: [], ciclos: [], evaluaciones: [], planes: [], bonos: [], verificaciones: [], distinciones: [], compensaciones: [], postergaciones: [], estimaciones: [], incidencias: [], soportes: [], ausencias: [], plantilla: {} }
+  const vacio = { solicitudes: [], inducciones: [], plantillas: [], reconocimientos: [], matrices: [], objetivos: [], ciclos: [], evaluaciones: [], planes: [], bonos: [], verificaciones: [], distinciones: [], compensaciones: [], postergaciones: [], estimaciones: [], incidencias: [], soportes: [], ausencias: [], plantilla: {}, accesos: [] }
   if (!usuario?.activo) return { ...datos, ...vacio, empleados: usuario ? [usuario] : [] }
 
   const deptoDe = new Map(datos.empleados.map((e) => [e.id, e.departamento]))
@@ -154,5 +154,7 @@ export function datosVisibles(datos: Datos, usuarioId: string): Datos {
     soportes: datos.soportes.filter(propio),
     ausencias,
     plantilla,
+    // El estado de las cuentas de acceso es exclusivo de RR. HH.
+    accesos: [],
   }
 }

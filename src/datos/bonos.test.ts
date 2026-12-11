@@ -95,13 +95,11 @@ describe('cálculo definitivo', () => {
 })
 
 describe('aprobación', () => {
-  it('con una sola persona activa en RR. HH. puede aprobar quien calculó, y queda registrado', async () => {
+  it('separación estricta sin excepciones (fase 4): con una sola persona en RR. HH. el bono espera en revisión', async () => {
     const r = repo((d) => { d.empleados = d.empleados.map((e) => (e.id === 'e12' ? { ...e, activo: false } : e)) })
     await r.avanzarBono('e1', 'bn4', 'revisar', '')
-    await r.avanzarBono('e1', 'bn4', 'aprobar', '')
-    const b = (await bonos(r)).find((x) => x.id === 'bn4')!
-    expect(b).toMatchObject({ estado: 'Aprobado', revisadoPor: 'e1', aprobadoPor: 'e1' })
-    expect(b.historial.at(-1)?.detalle).toMatch(/misma persona calculó y aprobó/)
+    await expect(r.avanzarBono('e1', 'bn4', 'aprobar', '')).rejects.toThrow(/distinta de quien calculó/)
+    expect((await bonos(r)).find((x) => x.id === 'bn4')).toMatchObject({ estado: 'En revisión', revisadoPor: 'e1' })
   })
 
   it('con separación estricta o varias personas en RR. HH., aprueba otra persona', async () => {

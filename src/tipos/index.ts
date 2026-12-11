@@ -177,7 +177,31 @@ export interface Datos {
   /** Personal activo por departamento, solo de los departamentos al alcance. */
   plantilla: Partial<Record<Departamento, number>>
   configuracion: Configuracion
+  /** Estado de la cuenta de acceso de cada ficha. Solo RR. HH. lo recibe. */
+  accesos: Acceso[]
+  /** Catálogo de cargos (para crear y editar fichas). */
+  cargos: string[]
 }
+
+/* ---------- Cuentas y accesos (fase 4) ---------- */
+
+export type EstadoAcceso = 'Sin cuenta' | 'Invitación pendiente' | 'Cuenta activa' | 'Acceso desactivado'
+export type AccionAcceso = 'invitar' | 'reenviar' | 'desactivar' | 'reactivar'
+
+export interface Acceso {
+  empleadoId: string
+  estado: EstadoAcceso
+  /** false cuando RR. HH. desactivó el acceso (independiente de si la ficha está activa). */
+  accesoActivo: boolean
+  /** Fecha y hora ISO de la última invitación enviada, si existe. */
+  invitacionEnviada: string | null
+  invitacionVence: string | null
+  /** Hubo una invitación que venció sin usarse (cuenta como «Sin cuenta»). */
+  invitacionVencida: boolean
+  ultimoAcceso: string | null
+}
+
+export type NuevoEmpleado = Pick<Empleado, 'nombre' | 'correo' | 'cargo' | 'departamento' | 'rol' | 'supervisorId' | 'ingreso' | 'diasVacaciones'>
 
 /* ---------- Inducción (fase 2D) ---------- */
 

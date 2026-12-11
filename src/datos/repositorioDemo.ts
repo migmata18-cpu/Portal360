@@ -10,20 +10,46 @@ import {
   calcular, copiaDe, definitiva, matrizSugerida, transicionEvaluacion, validarCiclo, validarEnvio, validarMatriz, validarObjetivo, validarValores,
 } from '@/dominio/desempeno'
 import { calcularBono, contextoDe, copiaPlan, errorSeparacion, periodosDe, planAplica, tasaVigente, transicionBono, usosDe, validarPlanBono, validarTasa } from '@/dominio/bonos'
+import { errorAccionAcceso, errorCambioRol, estadoAcceso, HORAS_INVITACION, validarNuevoEmpleado, type Invitacion } from '@/dominio/accesos'
 import { datosVisibles, esGestor, validarSupervisor } from '@/dominio/permisos'
 import { calcularVacaciones, calendarioDe, condicionesEn, saldosVacacionales } from '@/dominio/vacaciones'
 import { validarPlan, validarSolicitud } from '@/dominio/solicitudes'
-import type { Bono, Borrador, Compensacion, Datos, Distincion, Empleado, Evaluacion, Evento, RutaInduccion, Solicitud } from '@/tipos'
+import type { Acceso, Bono, Borrador, Compensacion, Datos, Distincion, Empleado, Evaluacion, Evento, RutaInduccion, Solicitud } from '@/tipos'
 import { ahora, desdeHoy, hoy } from '@/utilidades/fechas'
 import { normalizar } from '@/utilidades/texto'
-import { ErrorPortal, type Repositorio } from './repositorio'
+import { AccesoDenegado, ErrorPortal, type Repositorio } from './repositorio'
 
 export function crearRepositorioDemo(inicial: Datos = crearDatosDemo()): Repositorio {
   const datos = structuredClone(inicial)
 
+  // Cuentas simuladas (fase 4). Nunca se envían correos: solo se registra el estado.
+  interface Cuenta { vinculada: boolean; accesoActivo: boolean; invitacion: Invitacion | null; ultimoAcceso: string | null }
+  const cuentas = new Map<string, Cuenta>((inicial.accesos ?? []).map((a) => [a.empleadoId, {
+    vinculada: a.estado === 'Cuenta activa' || (a.estado === 'Acceso desactivado' && !!a.ultimoAcceso),
+    accesoActivo: a.accesoActivo,
+    invitacion: a.invitacionEnviada && a.invitacionVence ? { enviada: a.invitacionEnviada, vence: a.invitacionVence, abierta: a.estado === 'Invitación pendiente' } : null,
+    ultimoAcceso: a.ultimoAcceso,
+  }]))
+  const cuenta = (id: string): Cuenta => {
+    let c = cuentas.get(id)
+    if (!c) { c = { vinculada: false, accesoActivo: true, invitacion: null, ultimoAcceso: null }; cuentas.set(id, c) }
+    return c
+  }
+  const accesoDe = (e: Empleado): Acceso => {
+    const c = cuenta(e.id)
+    const ahoraFecha = new Date()
+    const inv = c.invitacion
+    return {
+      empleadoId: e.id, estado: estadoAcceso(e.activo, c.accesoActivo, c.vinculada, inv, ahoraFecha), accesoActivo: c.accesoActivo,
+      invitacionEnviada: inv?.enviada ?? null, invitacionVence: inv?.vence ?? null,
+      invitacionVencida: !!inv?.abierta && new Date(inv.vence) <= ahoraFecha, ultimoAcceso: c.ultimoAcceso,
+    }
+  }
+
   const actor = (id: string): Empleado => {
     const usuario = datos.empleados.find((e) => e.id === id)
     if (!usuario?.activo) throw new ErrorPortal('Tu cuenta no está activa.')
+    if (!cuenta(id).accesoActivo) throw new AccesoDenegado('Tu acceso a Portal360 está desactivado.')
     return usuario
   }
   const gestor = (id: string) => {
@@ -127,7 +153,44 @@ export function crearRepositorioDemo(inicial: Datos = crearDatosDemo()): Reposit
 
   return {
     async cargar(usuarioId) {
+      // Igual que la base: una cuenta con el acceso desactivado no recibe ningún dato.
+      if (cuentas.has(usuarioId) && !cuenta(usuarioId).accesoActivo)
+        throw new AccesoDenegado('Tu acceso a Portal360 fue desactivado. Comunícate con Recursos Humanos.')
+      datos.accesos = datos.empleados.map(accesoDe)
       return structuredClone(datosVisibles(datos, usuarioId))
+    },
+
+    async crearEmpleado(usuarioId, nuevo) {
+      gestor(usuarioId)
+      const limpio = { ...nuevo, nombre: nuevo.nombre.trim(), correo: nuevo.correo.trim().toLowerCase() }
+      const primero = Object.values(validarNuevoEmpleado(limpio, datos.empleados, datos.cargos, hoy()))[0]
+      if (primero) throw new ErrorPortal(primero)
+      const id = crypto.randomUUID()
+      datos.empleados = [...datos.empleados, { ...limpio, id, activo: true }]
+      cuentas.set(id, { vinculada: false, accesoActivo: true, invitacion: null, ultimoAcceso: null })
+    },
+
+    async cambiarRol(usuarioId, id, rol) {
+      const yo = gestor(usuarioId)
+      const error = errorCambioRol(yo.id, id, rol, datos.empleados)
+      if (error) throw new ErrorPortal(error)
+      datos.empleados = datos.empleados.map((e) => (e.id === id ? { ...e, rol } : e))
+    },
+
+    async gestionarAcceso(usuarioId, empleadoId, accion, motivo) {
+      const yo = gestor(usuarioId)
+      const empleado = datos.empleados.find((e) => e.id === empleadoId)
+      if (!empleado) throw new ErrorPortal('La ficha no existe.')
+      const c = cuenta(empleadoId)
+      const ahoraFecha = new Date()
+      const error = errorAccionAcceso({ accion, actorId: yo.id, empleado, accesoActivo: c.accesoActivo, vinculada: c.vinculada, invitacion: c.invitacion, motivo, ahora: ahoraFecha })
+      if (error) throw new ErrorPortal(error)
+      if (accion === 'invitar' || accion === 'reenviar') {
+        c.invitacion = { enviada: ahoraFecha.toISOString(), vence: new Date(ahoraFecha.getTime() + HORAS_INVITACION * 3_600_000).toISOString(), abierta: true }
+      } else {
+        c.accesoActivo = accion === 'reactivar'
+        if (!c.accesoActivo && c.invitacion) c.invitacion = { ...c.invitacion, abierta: false }
+      }
     },
 
     async guardarEmpleado(usuarioId, id, cambios) {
@@ -523,7 +586,8 @@ export function crearRepositorioDemo(inicial: Datos = crearDatosDemo()): Reposit
     async avanzarBono(usuarioId, id, accion, justificacion) {
       const yo = gestor(usuarioId)
       const b = bono(id)
-      const error = errorSeparacion(b, yo.id, accion, personasRRHH(), datos.configuracion.bonos.separacionEstricta)
+      // Fase 4: separación estricta sin excepciones, igual que la base (migración 10).
+      const error = errorSeparacion(b, yo.id, accion, personasRRHH(), true)
       if (error) throw new ErrorPortal(error)
       const siguiente = transicionBono(b.estado, accion)
       if (!siguiente) throw new ErrorPortal(`El bono está «${b.estado}» y no admite esa acción.`)

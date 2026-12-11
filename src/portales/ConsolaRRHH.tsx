@@ -1,4 +1,4 @@
-import { Award, CalendarDays, CalendarRange, ClipboardCheck, FileCheck2, FileClock, Gauge, LayoutDashboard, Palmtree, Settings, UserRound, Users } from 'lucide-react'
+import { Award, CalendarDays, CalendarRange, ClipboardCheck, FileCheck2, FileClock, Gauge, KeyRound, LayoutDashboard, Palmtree, Settings, UserRound, Users } from 'lucide-react'
 import { Link } from 'react-router'
 import { MenuLateral } from './MenuLateral'
 import type { EnlaceMenu } from './menu'
@@ -9,6 +9,7 @@ const sub = (ruta: string): EnlaceMenu['tambien'] => [`${ruta}/`]
 const ENLACES: EnlaceMenu[] = [
   { ruta: '/rrhh', texto: 'Dashboard', icono: LayoutDashboard },
   { ruta: '/rrhh/empleados', texto: 'Empleados', icono: Users, tambien: sub('/rrhh/empleados') },
+  { ruta: '/rrhh/accesos', texto: 'Cuentas y accesos', icono: KeyRound },
   { ruta: '/rrhh/solicitudes', texto: 'Permisos y vacaciones', icono: CalendarDays, tambien: sub('/rrhh/solicitudes') },
   { ruta: '/rrhh/vacaciones', texto: 'Vacaciones (LOTTT)', icono: Palmtree, tambien: sub('/rrhh/vacaciones') },
   { ruta: '/rrhh/calendario', texto: 'Calendario', icono: CalendarRange },

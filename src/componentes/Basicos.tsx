@@ -5,6 +5,10 @@ import { iniciales } from '@/utilidades/texto'
 
 const ESTILOS: Record<string, [string, LucideIcon]> = {
   Pendiente: ['ambar', Clock3],
+  'Sin cuenta': ['gris', CircleDashed],
+  'Invitación pendiente': ['ambar', Send],
+  'Cuenta activa': ['verde', UserCheck],
+  'Acceso desactivado': ['rojo', Ban],
   Aprobada: ['verde', CircleCheck],
   Rechazada: ['rojo', CircleX],
   Completada: ['verde', CircleCheck],

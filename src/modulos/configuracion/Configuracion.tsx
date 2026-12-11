@@ -133,8 +133,8 @@ export function Configuracion() {
 
       <section className="tarjeta">
         <h2>Bonos: separación de funciones</h2>
-        <label className="casilla"><input type="checkbox" checked={c.bonos.separacionEstricta} onChange={(e) => setC({ ...c, bonos: { separacionEstricta: e.target.checked } })} />Exigir siempre que apruebe una persona distinta de quien calculó y revisó</label>
-        <p className="suave pie-nota">Con más de una persona activa en RR. HH. esto se exige siempre. Hoy hay una sola: si lo activas, nadie podrá aprobar bonos hasta que exista otra. En ningún caso alguien aprueba su propio bono.</p>
+        <label className="casilla"><input type="checkbox" checked disabled />Exigir siempre que apruebe una persona distinta de quien calculó y revisó</label>
+        <p className="suave pie-nota">Regla fija: siempre aprueba una persona de RR. HH. distinta de quien calculó y revisó, aunque solo haya una persona activa (en ese caso el bono espera en revisión). Nadie aprueba su propio bono.</p>
       </section>
     </form>
   )

@@ -1,7 +1,7 @@
 import type { DatosSolicitud } from '@/dominio/solicitudes'
 import type {
-  AccionRevision, AjustePago, Archivo, CondicionesCompensacion, EntradaVacacional, Postergacion, Atribuible, Avatar, Borrador, CambiosEmpleado, Ciclo, Configuracion, Datos, Matriz, NuevaIncidencia, NuevaRuta, Objetivo,
-  NuevaDistincion, Periodo, PlanBono, PlantillaInduccion, Tasa, Verificacion,
+  AccionAcceso, AccionRevision, AjustePago, Archivo, CondicionesCompensacion, EntradaVacacional, Postergacion, Atribuible, Avatar, Borrador, CambiosEmpleado, Ciclo, Configuracion, Datos, Matriz, NuevaIncidencia, NuevaRuta, Objetivo,
+  NuevaDistincion, NuevoEmpleado, Periodo, PlanBono, PlantillaInduccion, Rol, Tasa, Verificacion,
 } from '@/tipos'
 
 export type NuevoCiclo = Pick<Ciclo, 'nombre' | 'periodicidad' | 'inicio' | 'cierre'>
@@ -20,6 +20,9 @@ export interface NuevaExtension { dias: number; atribuible: Atribuible; motivo: 
 /** Error con un mensaje apto para mostrar a la persona usuaria. */
 export class ErrorPortal extends Error {}
 
+/** La cuenta existe pero no puede usar Portal360 (acceso desactivado, ficha inactiva o sin ficha vinculada). */
+export class AccesoDenegado extends ErrorPortal {}
+
 /**
  * Contrato de acceso a datos. Hoy lo cumple repositorioDemo (en memoria);
  * en la fase 5 lo cumplirá Supabase, sin cambiar las pantallas.
@@ -27,6 +30,12 @@ export class ErrorPortal extends Error {}
 export interface Repositorio {
   cargar(usuarioId: string): Promise<Datos>
   guardarEmpleado(usuarioId: string, id: string, cambios: CambiosEmpleado): Promise<void>
+  /** Fase 4: alta de una ficha por RR. HH. (la cuenta se crea después, por invitación). */
+  crearEmpleado(usuarioId: string, nuevo: NuevoEmpleado): Promise<void>
+  /** Fase 4: el rol lo cambia RR. HH., nunca sobre su propia ficha. */
+  cambiarRol(usuarioId: string, id: string, rol: Rol): Promise<void>
+  /** Fase 4: invitar, reenviar, desactivar o reactivar el acceso (en Supabase, desde el servidor). */
+  gestionarAcceso(usuarioId: string, empleadoId: string, accion: AccionAcceso, motivo: string): Promise<void>
   crearSolicitud(usuarioId: string, datos: DatosSolicitud): Promise<void>
   planificarVacaciones(usuarioId: string, periodos: Periodo[], motivo: string): Promise<void>
   resolverSolicitud(usuarioId: string, id: string, aprobar: boolean, comentario: string): Promise<void>

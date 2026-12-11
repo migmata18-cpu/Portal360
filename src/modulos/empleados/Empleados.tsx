@@ -11,7 +11,7 @@ import { formatear } from '@/utilidades/fechas'
 import { normalizar } from '@/utilidades/texto'
 
 function Editar({ empleado, cerrar }: { empleado: Empleado; cerrar: () => void }) {
-  const { empleados, guardarEmpleado, avisar } = useSesion()
+  const { empleados, cargos, guardarEmpleado, avisar } = useSesion()
   const usuario = useUsuario()
   const propia = empleado.id === usuario.id
   const [f, setF] = useState<CambiosEmpleado>(empleado)
@@ -45,7 +45,8 @@ function Editar({ empleado, cerrar }: { empleado: Empleado; cerrar: () => void }
         </div>
         <Campo etiqueta="Nombre completo" error={errores.nombre}><input value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} /></Campo>
         <div className="campos">
-          <Campo etiqueta="Cargo" error={errores.cargo}><input value={f.cargo} onChange={(e) => setF({ ...f, cargo: e.target.value })} /></Campo>
+          <Campo etiqueta="Cargo" error={errores.cargo}><input list="catalogo-cargos" value={f.cargo} onChange={(e) => setF({ ...f, cargo: e.target.value })} /></Campo>
+          <datalist id="catalogo-cargos">{cargos.map((c) => <option key={c} value={c} />)}</datalist>
           <Campo etiqueta="Departamento">
             <select value={f.departamento} onChange={(e) => setF({ ...f, departamento: e.target.value as Departamento })}>
               {DEPARTAMENTOS.map((d) => <option key={d}>{d}</option>)}
@@ -61,7 +62,7 @@ function Editar({ empleado, cerrar }: { empleado: Empleado; cerrar: () => void }
         <Campo etiqueta="Días de vacaciones disponibles" error={errores.dias}>
           <input type="number" min="0" max="60" disabled={propia} value={dias} onChange={(e) => setDias(e.target.value)} />
         </Campo>
-        <p className="nota">{propia ? 'No puedes modificar tu propio saldo. ' : ''}El correo y el rol se gestionan desde la administración de cuentas.</p>
+        <p className="nota">{propia ? 'No puedes modificar tu propio saldo. ' : ''}El correo, el rol y el acceso se gestionan en «Cuentas y accesos».</p>
         <ErrorFormulario mensaje={error} />
         <div className="acciones"><button type="button" className="boton secundario" onClick={cerrar}>Cancelar</button><button className="boton" disabled={enviando}>Guardar cambios</button></div>
       </form>
