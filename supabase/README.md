@@ -24,6 +24,12 @@ depender todavía de Supabase (eso será la fase 4).
 | `PRUEBAS_REALES.md` | Procedimiento para probar en Supabase la concurrencia, Auth, la API y Storage. |
 | `remoto/` | Respaldo, script de pruebas reales (`pruebas-reales.mjs`) y restauración de los datos de demostración. |
 | `DIAGRAMA.md` | Diagrama de relaciones de las 52 tablas. |
+| `10_fase4_acceso.sql` | **Fase 4 (sin ejecutar).** Acceso desactivable, invitaciones, separación estricta y funciones de cuenta. |
+| `11_verificacion_fase4.sql` | **Solo lectura.** Comprobaciones de la migración 10. |
+| `functions/gestionar-acceso/` | Edge Function: invitar, reenviar, desactivar y reactivar cuentas (servidor). |
+| `plantillas-correo/` | Correos de invitación y recuperación en español para Supabase Auth. |
+
+Configuración de la fase 4 paso a paso: `docs/fase4-configuracion.md`.
 
 ## Requisitos
 

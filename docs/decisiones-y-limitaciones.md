@@ -47,8 +47,28 @@ Documento de trabajo del proyecto Portal360. Todos los datos de la aplicación s
 - Los cálculos de bonos y de vacaciones los registra solo el servidor (fase 5, Edge Function que reutilizará `src/dominio`); mientras tanto, la base impide montos sobre el tope, cálculos duplicados, el doble pago del bono vacacional y que alguien gestione su propio bono.
 - La concurrencia real, los límites de Storage y la API con JWT reales solo pueden comprobarse en un proyecto de Supabase.
 
+## Fase 4: autenticación real y cuentas
+
+- Dos modos independientes, decididos al compilar: **demostración** (predeterminado; datos ficticios; nunca crea un
+  cliente de Supabase ni descarga su librería) y **autenticado** (`VITE_PORTAL360_MODO=autenticado`). Si la configuración
+  del modo autenticado es inválida, el sitio se detiene con un aviso en vez de pasar en silencio a la demostración.
+- La identidad y el rol salen de la base (`mi_cuenta()`), nunca del navegador. Cuentas sin ficha, con ficha inactiva o
+  con el acceso desactivado se cierran con un mensaje claro y no reciben datos.
+- Revocación: la base deja de responder de inmediato a una cuenta desactivada; además la aplicación vuelve a consultar
+  `mi_cuenta()` cada 5 minutos, al volver a la pestaña y al renovar el token, y la Edge Function bloquea la cuenta en Auth.
+- Sesión: se cierra tras 30 minutos sin actividad; «Cerrar sesión» revoca el token de renovación de ese navegador.
+- Invitar, reenviar, desactivar y reactivar solo ocurre en el servidor (Edge Function `gestionar-acceso` con
+  `service_role`, que vuelve a comprobar en la base que quien actúa es RR. HH. activa y no actúa sobre sí misma).
+- Separación estricta fija: quien calculó o revisó un bono nunca lo aprueba, aunque solo haya una persona de RR. HH.
+  (el bono espera en revisión). La casilla de Configuración queda marcada y bloqueada.
+- La compilación se detiene si una variable `VITE_` contiene una clave secreta, un token `service_role` o un nombre sospechoso.
+- **Limitación:** en el modo autenticado solo cuentas y fichas usan datos reales. Los demás módulos se muestran vacíos y
+  sus acciones avisan de que se conectarán en la fase 5.
+- **Limitación:** la inactividad se mide en la pestaña abierta; si el equipo se suspende, el cierre ocurre al reactivarse.
+
 ## Pendiente
 
-- Ejecutar la base en Supabase (requiere autorización), y conectar la aplicación y la autenticación real (fases 4 y 5).
+- Ejecutar la migración 10, publicar la Edge Function y crear el sitio autenticado (requiere autorización; ver `docs/fase4-configuracion.md`).
+- Conectar los demás módulos a Supabase (fase 5).
 - La validación por un especialista laboral de todo lo marcado como pendiente en los fundamentos legales.
 - El radar de bienestar queda fuera de estas fases.

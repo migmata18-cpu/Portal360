@@ -17,3 +17,7 @@ dist/
 
 # Copias locales de seguridad (no se publican)
 respaldos/
+
+# Capturas de pantalla locales (pueden mostrar datos del panel de Supabase)
+supabase/remoto/*.png
+Screenshot*.png

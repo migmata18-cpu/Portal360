@@ -1,6 +1,7 @@
 # Diseño: cuentas por invitación de Recursos Humanos (para la fase 4)
 
-Estado: **diseño, sin implementar**. La autenticación del frontend no cambia hasta que se autorice la fase 4.
+Estado: **implementado en la fase 4** (pendiente de ejecutar en Supabase y publicar; ver `docs/fase4-configuracion.md`).
+Las dos Edge Functions previstas (`invitar-empleado` y `desactivar-cuenta`) se unieron en una sola: `gestionar-acceso`.
 
 ## Principios
 
