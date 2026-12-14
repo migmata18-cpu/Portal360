@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
@@ -32,6 +33,15 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     resolve: {
       alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+    },
+    test: {
+      // Las pruebas no dependen de las variables del sitio que se compila (Netlify define las
+      // VITE_ del modo autenticado en portal360-auth): parten siempre del modo demostración y
+      // cada prueba del modo autenticado define sus propias claves ficticias con vi.stubEnv.
+      // La revisión de claves secretas de arriba sigue aplicándose a las variables reales.
+      env: { VITE_PORTAL360_MODO: '', VITE_SUPABASE_URL: '', VITE_SUPABASE_PUBLISHABLE_KEY: '' },
+      unstubEnvs: true,
+      setupFiles: ['./src/pruebas-aislamiento.ts'],
     },
   }
 })

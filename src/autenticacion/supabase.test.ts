@@ -1,7 +1,7 @@
 // Fase 4 (SIMULADAS): repositorio autenticado y mensajes, con un cliente de Supabase FALSO.
 // No hay red ni proyecto real: comprueban qué pide la aplicación y cómo interpreta las respuestas.
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AccesoDenegado, ErrorPortal } from '@/datos/repositorio'
 import { modoAutenticado, obtenerCliente } from './cliente'
 import { errorDeEnlace, mensajeAuth, mensajeBase } from './mensajes'
@@ -34,10 +34,71 @@ function falso(cuenta: Record<string, unknown>, empleados = [EMP], invocar?: (n:
   return { cliente: cliente as unknown as SupabaseClient, llamadas }
 }
 
+// Claves FICTICIAS: la URL no existe y la clave publicable no es de ningún proyecto.
+const FICTICIO = { url: 'https://proyectoficticio0000.supabase.co', clave: 'sb_publishable_clave_ficticia_de_prueba' }
+
+/** Vuelve a cargar cliente.ts con otras variables, como si se hubiera compilado con ellas. */
+async function clienteCon(variables: Record<string, string>) {
+  for (const [k, v] of Object.entries(variables)) vi.stubEnv(k, v)
+  vi.resetModules()
+  return import('./cliente')
+}
+
 describe('separación de modos', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.doUnmock('@supabase/supabase-js')
+    vi.resetModules()
+  })
+
   it('sin configurar el modo autenticado no existe cliente de Supabase', async () => {
     expect(modoAutenticado()).toBe(false)
     await expect(obtenerCliente()).rejects.toThrow(/demostración/)
+  })
+
+  it('las pruebas no heredan las variables del sitio que se compila', () => {
+    // vite.config.ts (test.env) las deja vacías aunque Netlify defina las del modo autenticado.
+    expect(import.meta.env.VITE_PORTAL360_MODO).toBe('')
+    expect(import.meta.env.VITE_SUPABASE_URL).toBe('')
+    expect(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY).toBe('')
+  })
+
+  it('modo autenticado con claves ficticias: crea el cliente (simulado) solo con la clave publicable y sin red', async () => {
+    const creados: { url: string; clave: string; opciones: { auth: Record<string, unknown> } }[] = []
+    vi.doMock('@supabase/supabase-js', () => ({
+      createClient: (url: string, clave: string, opciones: { auth: Record<string, unknown> }) => {
+        creados.push({ url, clave, opciones })
+        return { simulado: true }
+      },
+    }))
+    const red = vi.spyOn(globalThis, 'fetch')
+    const c = await clienteCon({ VITE_PORTAL360_MODO: 'autenticado', VITE_SUPABASE_URL: FICTICIO.url, VITE_SUPABASE_PUBLISHABLE_KEY: FICTICIO.clave })
+    expect(c.modoAutenticado()).toBe(true)
+    expect(await c.obtenerCliente()).toEqual({ simulado: true })
+    expect(await c.obtenerCliente()).toBe(await c.obtenerCliente()) // un solo cliente por pestaña
+    expect(creados).toHaveLength(1)
+    expect(creados[0]).toMatchObject({ url: FICTICIO.url, clave: FICTICIO.clave, opciones: { auth: { storageKey: 'portal360-sesion', flowType: 'implicit' } } })
+    expect(red).not.toHaveBeenCalled()
+    red.mockRestore()
+  })
+
+  it.each([
+    ['clave secreta', { VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_secret_ficticia' }, /SECRETA/],
+    ['sin clave', { VITE_SUPABASE_PUBLISHABLE_KEY: '' }, /Faltan/],
+    ['URL ajena a Supabase', { VITE_SUPABASE_URL: 'https://malicioso.example' }, /supabase\.co/],
+  ])('modo autenticado mal configurado (%s): no crea ningún cliente', async (_caso, cambio, problema) => {
+    const crear = vi.fn()
+    vi.doMock('@supabase/supabase-js', () => ({ createClient: crear }))
+    const c = await clienteCon({ VITE_PORTAL360_MODO: 'autenticado', VITE_SUPABASE_URL: FICTICIO.url, VITE_SUPABASE_PUBLISHABLE_KEY: FICTICIO.clave, ...cambio })
+    const { ENTORNO } = await import('./entorno')
+    expect(ENTORNO.problema).toMatch(problema)
+    expect(c.modoAutenticado()).toBe(false)
+    await expect(c.obtenerCliente()).rejects.toThrow(/demostración/)
+    expect(crear).not.toHaveBeenCalled()
+  })
+
+  it('las pruebas unitarias no pueden hacer peticiones reales', async () => {
+    await expect(fetch(`${FICTICIO.url}/rest/v1/empleados`)).rejects.toThrow(/no usan la red/)
   })
 })
 
