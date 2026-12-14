@@ -3,11 +3,11 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { obtenerCliente } from '@/autenticacion/cliente'
 import { ENTORNO } from '@/autenticacion/entorno'
 import { mensajeCuenta } from '@/autenticacion/mensajes'
-import { crearRepositorioSupabase, leerMiCuenta } from '@/autenticacion/repositorioSupabase'
+import { crearRepositorioSupabase, enlaceArchivo, leerMiCuenta } from '@/autenticacion/repositorioSupabase'
 import { AccesoDenegado, ErrorPortal, type Repositorio } from '@/datos/repositorio'
 import { crearRepositorioDemo } from '@/datos/repositorioDemo'
 import { crearConfiguracion } from '@/dominio/configuracion'
-import type { Datos } from '@/tipos'
+import type { Archivo, Datos } from '@/tipos'
 import { Contexto, type Acciones, type ContextoSesion } from './sesion'
 
 const CLAVE = 'portal360-cuenta-demo'
@@ -28,11 +28,13 @@ interface PropsNucleo {
   salir: () => void
   /** La base o la demostración rechazaron la sesión: se cierra y se explica el motivo. */
   denegar: (mensaje: string) => void
+  /** Modo autenticado: enlace firmado y temporal de un archivo privado. */
+  enlace?: (archivo: Archivo) => Promise<string>
   children: ReactNode
 }
 
 /** Parte común a los dos modos: carga lo que la persona puede ver y expone las acciones. */
-function Nucleo({ modo, usuarioId, repositorio, verificando, mensajeAcceso, iniciar, salir, denegar, children }: PropsNucleo) {
+function Nucleo({ modo, usuarioId, repositorio, verificando, mensajeAcceso, iniciar, salir, denegar, enlace, children }: PropsNucleo) {
   const [cargados, setCargados] = useState<{ para: string; datos: Datos } | null>(null)
   const [aviso, setAviso] = useState<ContextoSesion['aviso']>(null)
   const [salidaVoluntaria, setSalidaVoluntaria] = useState(false)
@@ -89,6 +91,21 @@ function Nucleo({ modo, usuarioId, repositorio, verificando, mensajeAcceso, inic
     }
   }
 
+  // Los archivos privados se abren con un enlace firmado de un minuto. La pestaña se abre antes de
+  // pedir el enlace para que el navegador no la bloquee como ventana emergente.
+  const abrirArchivo = async (archivo: Archivo) => {
+    if (!enlace) { avisar('En la demostración solo se guarda el nombre del archivo, no su contenido.'); return }
+    if (!archivo.almacen) { avisar('Este archivo no está guardado en Portal360.'); return }
+    const pestana = window.open('', '_blank')
+    try {
+      const url = await enlace(archivo)
+      if (pestana) { pestana.opener = null; pestana.location.href = url } else window.location.assign(url)
+    } catch (e) {
+      pestana?.close()
+      avisar(e instanceof ErrorPortal ? e.message : 'No se pudo abrir el archivo.')
+    }
+  }
+
   const valor: ContextoSesion = {
     ...(datos ?? VACIO),
     ...(acciones as Acciones),
@@ -102,6 +119,7 @@ function Nucleo({ modo, usuarioId, repositorio, verificando, mensajeAcceso, inic
     salir: () => { setSalidaVoluntaria(true); salir() },
     salidaVoluntaria,
     recargar,
+    abrirArchivo,
   }
   return <Contexto value={valor}>{children}</Contexto>
 }
@@ -222,7 +240,8 @@ function ProveedorAutenticado({ children }: { children: ReactNode }) {
   return (
     <Nucleo modo="autenticado" usuarioId={fase.tipo === 'dentro' ? fase.empleadoId : null} repositorio={repositorio}
       verificando={fase.tipo === 'iniciando'} mensajeAcceso={mensaje}
-      iniciar={() => undefined} salir={() => { void cerrar(null) }} denegar={denegar}>
+      iniciar={() => undefined} salir={() => { void cerrar(null) }} denegar={denegar}
+      enlace={(archivo) => (cliente.current ? enlaceArchivo(cliente.current, archivo) : Promise.reject(new ErrorPortal('No hay conexión con Supabase.')))}>
       {children}
     </Nucleo>
   )

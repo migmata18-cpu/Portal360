@@ -12,6 +12,7 @@ import { fechasEntre, formatear, formatearHora, hoy, textoDias } from '@/utilida
 import { tamanoLegible } from '@/utilidades/texto'
 import { CargarSoporte, RevisarSoporte } from '../documentos/Modales'
 import { Resolver } from './Resolver'
+import { VerArchivo } from '@/componentes/VerArchivo'
 
 export function FichaSolicitud({ modo }: { modo: Modo }) {
   const { id } = useParams()
@@ -99,7 +100,7 @@ export function FichaSolicitud({ modo }: { modo: Modo }) {
           {docs.length > 0 && (
             <ul className="lista">{docs.map((d) => (
               <li key={d.id}>
-                <div><strong>{d.archivo.nombre}</strong><small>Versión {d.version} · {tamanoLegible(d.archivo.tamano)} · {formatearHora(d.cargadoEn)}{d.fueraDePlazo ? ' · fuera de plazo' : ''}</small>{d.observacion && <small>RR. HH.: {d.observacion}</small>}</div>
+                <div><strong>{d.archivo.nombre}<VerArchivo archivo={d.archivo} /></strong><small>Versión {d.version} · {tamanoLegible(d.archivo.tamano)} · {formatearHora(d.cargadoEn)}{d.fueraDePlazo ? ' · fuera de plazo' : ''}</small>{d.observacion && <small>RR. HH.: {d.observacion}</small>}</div>
                 <Etiqueta valor={d.estado} />
               </li>))}
             </ul>)}

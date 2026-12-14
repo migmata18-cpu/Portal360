@@ -10,6 +10,7 @@ import type { AccionRevision, EstadoDocumental, Modo, Solicitud, Soporte } from 
 import { formatear, hoy } from '@/utilidades/fechas'
 import { normalizar } from '@/utilidades/texto'
 import { CargarSoporte, RevisarSoporte } from './Modales'
+import { VerArchivo } from '@/componentes/VerArchivo'
 
 const ESTADOS: EstadoDocumental[] = ['Pendiente', 'Cargado', 'En revisión', 'Validado', 'Rechazado', 'Vencido']
 
@@ -64,7 +65,7 @@ export function Documentos({ modo }: { modo: Modo }) {
                 <tr key={s.id}>
                   {gestion && <td data-etiqueta="Empleado"><Persona nombre={nombre} detalle={empleado(s.empleadoId)?.departamento} /></td>}
                   <td data-etiqueta="Permiso"><div>{s.tipo}<small>{formatear(s.desde)} al {formatear(s.hasta)}</small></div></td>
-                  <td data-etiqueta="Documento"><div>{ultimo ? `${ultimo.archivo.nombre} (v${ultimo.version})` : <span className="suave">{configDe(s.tipo, configuracion)?.documento}</span>}
+                  <td data-etiqueta="Documento"><div>{ultimo ? <>{`${ultimo.archivo.nombre} (v${ultimo.version})`}<VerArchivo archivo={ultimo.archivo} /></> : <span className="suave">{configDe(s.tipo, configuracion)?.documento}</span>}
                     {ultimo?.observacion && <small>RR. HH.: {ultimo.observacion}</small>}{ultimo?.fueraDePlazo && <small>Enviado fuera de plazo</small>}</div></td>
                   <td data-etiqueta="Estado">{e && <Etiqueta valor={e} />}</td>
                   <td data-etiqueta="Plazo">{limite ? formatear(limite) : '—'}</td>

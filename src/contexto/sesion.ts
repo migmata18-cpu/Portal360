@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 import type { Modo } from '@/autenticacion/entorno'
 import type { Repositorio } from '@/datos/repositorio'
-import type { Datos, Empleado } from '@/tipos'
+import type { Archivo, Datos, Empleado } from '@/tipos'
 
 export type Acciones = { [K in Exclude<keyof Repositorio, 'cargar'>]:
   Repositorio[K] extends (usuarioId: string, ...resto: infer A) => Promise<void> ? (...args: A) => Promise<void> : never }
@@ -22,6 +22,8 @@ export interface ContextoSesion extends Datos, Acciones {
   /** Vuelve a leer los datos visibles para la persona en sesión. */
   recargar: () => Promise<void>
   avisar: (texto: string) => void
+  /** Abre un archivo privado con un enlace temporal (modo autenticado). En la demostración solo avisa. */
+  abrirArchivo: (archivo: Archivo) => Promise<void>
 }
 
 export const Contexto = createContext<ContextoSesion | null>(null)

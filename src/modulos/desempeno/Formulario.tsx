@@ -9,6 +9,7 @@ import { validarArchivo } from '@/dominio/documentos'
 import type { Borrador, Calificacion, Empleado, Evaluacion, Indicador } from '@/tipos'
 import { Escala } from './comunes'
 import { numero } from './formato'
+import { VerArchivo } from '@/componentes/VerArchivo'
 
 const vacia = (i: Indicador): Calificacion => ({ indicadorId: i.id, nota: null, alcanzado: null, comentario: '' })
 
@@ -48,10 +49,10 @@ function CampoIndicador({ indicador: i, valor, cambiar, numeroIndicador }: { ind
         <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => {
           const f = e.target.files?.[0]
           const { archivo: _anterior, ...resto } = valor
-          cambiar(f ? { ...resto, archivo: { nombre: f.name, tamano: f.size, tipo: f.type } } : resto)
+          cambiar(f ? { ...resto, archivo: { nombre: f.name, tamano: f.size, tipo: f.type, contenido: f } } : resto)
         }} />
       </Campo>
-      {valor.archivo && <small>Adjunto: {valor.archivo.nombre}{validarArchivo(valor.archivo) ? ` (${validarArchivo(valor.archivo)})` : ''}</small>}
+      {valor.archivo && <small>Adjunto: {valor.archivo.nombre}{validarArchivo(valor.archivo) ? ` (${validarArchivo(valor.archivo)})` : ''}<VerArchivo archivo={valor.archivo} /></small>}
     </fieldset>
   )
 }

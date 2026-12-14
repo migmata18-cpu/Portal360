@@ -9,6 +9,7 @@ import { formatear } from '@/utilidades/fechas'
 import { normalizar } from '@/utilidades/texto'
 import { SubnavBonos } from './BonosRRHH'
 import { NuevoReconocimiento } from './comunes'
+import { VerArchivo } from '@/componentes/VerArchivo'
 
 type Accion = { tipo: 'validar' | 'rechazar' | 'anular'; r: ReconocimientoUnificado }
 
@@ -57,7 +58,7 @@ function Tabla({ filas, accionar }: { filas: ReconocimientoUnificado[]; accionar
         return (
           <tr key={r.clave}>
             <td data-etiqueta="Persona"><Persona nombre={persona(r.empleadoId)?.nombre ?? ''} detalle={persona(r.empleadoId)?.departamento} /></td>
-            <td data-etiqueta="Reconocimiento"><div><strong>{r.titulo}</strong><small><Etiqueta valor={r.categoria} /> {x?.motivo}</small>{x?.evidencia && <small>Evidencia: {x.evidencia.nombre}</small>}{x?.justificacion && <small>Justificación: {x.justificacion}</small>}</div></td>
+            <td data-etiqueta="Reconocimiento"><div><strong>{r.titulo}</strong><small><Etiqueta valor={r.categoria} /> {x?.motivo}</small>{x?.evidencia && <small>Evidencia: {x.evidencia.nombre}<VerArchivo archivo={x.evidencia} /></small>}{x?.justificacion && <small>Justificación: {x.justificacion}</small>}</div></td>
             <td data-etiqueta="Período"><div>{formatear(r.fecha)}<small>{r.origen}</small></div></td>
             <td data-etiqueta="Responsable">{x ? `${persona(x.propuestoPor)?.nombre ?? ''}${x.revisadoPor ? ` · revisó ${persona(x.revisadoPor)?.nombre ?? ''}` : ''}` : r.origen === 'Inducción' ? 'Automático (inducción)' : 'Recursos Humanos'}</td>
             <td data-etiqueta="Estado"><Etiqueta valor={r.estado} /></td>

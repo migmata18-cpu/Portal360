@@ -45,11 +45,26 @@ export function errorDeEnlace(hash: string): string | null {
 }
 
 /** Códigos de error que la base devuelve con un mensaje ya preparado para mostrarse. */
-const CODIGOS_CON_MENSAJE = new Set(['42501', 'P0002', '23514', '23505', '22023', '23503', 'P0001'])
+const CODIGOS_CON_MENSAJE = new Set(['42501', 'P0002', '23514', '23505', '22023', '23503', 'P0001', '23P01'])
+
+/** Mensajes técnicos de PostgreSQL (restricciones, columnas, RLS): nunca se muestran tal cual. */
+const TECNICO = /violates|constraint|relation "|column "|null value|row-level security|syntax|invalid input/i
+
+/** Texto claro para los errores técnicos más comunes, según su código. */
+const POR_CODIGO: Record<string, string> = {
+  '42501': 'No tienes permiso para realizar esta acción.',
+  '23505': 'Ese registro ya existe.',
+  '23514': 'Algún dato está fuera de los límites permitidos. Revisa el formulario.',
+  '23502': 'Faltan datos obligatorios. Revisa el formulario.',
+  '23503': 'Uno de los registros relacionados ya no existe. Actualiza la página.',
+  '23P01': 'Las fechas se solapan con otro registro existente.',
+  '22P02': 'Hay un valor que no es válido. Revisa el formulario.',
+}
 
 /** Errores de las funciones de la base (PostgREST). */
 export function mensajeBase(e: { message?: string; code?: string } | null | undefined): string {
-  if (e?.code && CODIGOS_CON_MENSAJE.has(e.code) && e.message) return e.message
+  if (e?.code && e.message && TECNICO.test(e.message) && POR_CODIGO[e.code]) return POR_CODIGO[e.code]
+  if (e?.code && CODIGOS_CON_MENSAJE.has(e.code) && e.message && !TECNICO.test(e.message)) return e.message
   if (e?.code === 'PGRST301' || e?.code === 'PGRST303') return 'Tu sesión expiró. Inicia sesión de nuevo.'
   if ((e?.message ?? '').toLowerCase().includes('failed to fetch')) return 'No hay conexión con el servidor. Revisa tu conexión a internet.'
   return 'No se pudo completar la acción. Inténtalo de nuevo.'

@@ -15,6 +15,7 @@ import { normalizar } from '@/utilidades/texto'
 import { Revisar } from './Etapas'
 import { BotonMovimiento, Carrera } from './Pista'
 import { reconocimientosCon } from './reconocimientos'
+import { VerArchivo } from '@/componentes/VerArchivo'
 
 export function SubnavInduccion() {
   const { inducciones } = useSesion()
@@ -177,7 +178,7 @@ export function ValidacionInduccion() {
               return (
                 <tr key={`${ruta.id}-${tarea.id}`}>
                   <td data-etiqueta="Persona"><Link to={`/rrhh/induccion/${ruta.id}`}><Persona nombre={e.nombre} detalle={e.departamento} /></Link></td>
-                  <td data-etiqueta="Tarea"><div><strong>{tarea.titulo}</strong><small>{etapa.nombre}{tarea.archivo ? ` · ${tarea.archivo.nombre}` : ''}</small></div></td>
+                  <td data-etiqueta="Tarea"><div><strong>{tarea.titulo}</strong><small>{etapa.nombre}{tarea.archivo ? ` · ${tarea.archivo.nombre}` : ''}<VerArchivo archivo={tarea.archivo} /></small></div></td>
                   <td data-etiqueta="Entrega"><div>{formatearHora(tarea.entregadaEn!)}<small>{entregaATiempo(ruta, etapa, tarea) ? 'Dentro del plazo' : 'Fuera del plazo'}</small></div></td>
                   <td data-etiqueta="Supervisor">{etapa.revisor === 'Recursos Humanos' ? <span className="suave">No requerida</span> : falta ? <Etiqueta valor="Pendiente" /> : <Etiqueta valor="Conformidad" />}</td>
                   <td data-etiqueta="Acciones">

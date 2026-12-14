@@ -580,3 +580,6 @@ dialog.ancho { width: min(980px, calc(100vw - 32px)); }
 .bloque { display: block; margin-top: 4px; }
 .barra-sesion > span svg { color: var(--enlace); }
 .barra-sesion > span { overflow-wrap: anywhere; }
+
+/* Fase 5: botón «Ver» de archivos privados (enlace firmado temporal). */
+.ver-archivo { min-height: 30px; padding: 0 8px; margin-left: 6px; font-size: 0.82rem; vertical-align: middle; }

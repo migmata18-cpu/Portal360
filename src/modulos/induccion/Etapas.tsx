@@ -10,6 +10,7 @@ import type { Archivo, Empleado, EtapaRuta, RutaInduccion, TareaRuta } from '@/t
 import { formatear, formatearHora, hoy } from '@/utilidades/fechas'
 import { tamanoLegible } from '@/utilidades/texto'
 import { useNombreActor } from './useNombreActor'
+import { VerArchivo } from '@/componentes/VerArchivo'
 
 export type Vista = 'personal' | 'supervisor' | 'gestion'
 
@@ -17,7 +18,7 @@ function SelectorArchivo({ etiqueta, error, cambiar }: { etiqueta: string; error
   return (
     <Campo etiqueta={etiqueta} error={error}>
       <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-        onChange={(e) => { const f = e.target.files?.[0]; cambiar(f ? { nombre: f.name, tamano: f.size, tipo: f.type } : null) }} />
+        onChange={(e) => { const f = e.target.files?.[0]; cambiar(f ? { nombre: f.name, tamano: f.size, tipo: f.type, contenido: f } : null) }} />
     </Campo>
   )
 }
@@ -86,7 +87,7 @@ export function Revisar({ ruta, etapa, tarea, aprobar, cerrar }: { ruta: RutaInd
           <h3 className="subtitulo">Criterios de cumplimiento</h3>
           <ul className="criterios">{etapa.criterios.map((c) => <li key={c}>{c}</li>)}</ul>
         </div>
-        {tarea.archivo && <p className="suave"><Paperclip size={16} aria-hidden /> {tarea.archivo.nombre}, {tamanoLegible(tarea.archivo.tamano)}</p>}
+        {tarea.archivo && <p className="suave"><Paperclip size={16} aria-hidden /> {tarea.archivo.nombre}, {tamanoLegible(tarea.archivo.tamano)}<VerArchivo archivo={tarea.archivo} /></p>}
         {tarea.entregadaEn && !entregaATiempo(ruta, etapa, tarea) && <p className="nota">Entregada después del plazo de la etapa.</p>}
         <Campo etiqueta={aprobar ? 'Observación (opcional)' : 'Qué debe corregir'} error={falta}>
           <textarea rows={3} maxLength={300} value={observacion} onChange={(e) => setObservacion(e.target.value)} />
@@ -172,7 +173,7 @@ function Tarea({ ruta, etapa, tarea, empleado, vista, abrir }: { ruta: RutaInduc
         <ul className="tarea-detalle">
           {tarea.entregadaEn && (
             <li><Send size={14} aria-hidden />Entregada el {formatearHora(tarea.entregadaEn)}{!entregaATiempo(ruta, etapa, tarea) && ', fuera del plazo'}
-              {tarea.archivo && !oculto && <> · <Paperclip size={13} aria-hidden /> {tarea.archivo.nombre}</>}
+              {tarea.archivo && !oculto && <> · <Paperclip size={13} aria-hidden /> {tarea.archivo.nombre}<VerArchivo archivo={tarea.archivo} /></>}
               {oculto && tarea.evidencia && <> · <Lock size={13} aria-hidden /> Documento reservado a RR. HH.</>}
             </li>)}
           {tarea.nota && !oculto && <li className="suave">Nota: {tarea.nota}</li>}
@@ -184,7 +185,7 @@ function Tarea({ ruta, etapa, tarea, empleado, vista, abrir }: { ruta: RutaInduc
           {tarea.estado === 'Validada' && tarea.validadaEn && <li><CircleCheck size={14} aria-hidden />Validada por {nombre(tarea.validadaPor ?? '')} el {formatearHora(tarea.validadaEn)}</li>}
           {tarea.observaciones.map((o, i) => (
             <li key={`${o.fecha}-${i}`}><UserCheck size={14} aria-hidden />
-              <span>{nombre(o.actorId) === 'Tu supervisor' ? 'Tu supervisor' : `${nombre(o.actorId)} (supervisor)`}{o.conformidad && <> · <Etiqueta valor="Conformidad" /></>}: {o.texto}{o.archivo && <> · <Paperclip size={13} aria-hidden /> {o.archivo.nombre}</>}</span>
+              <span>{nombre(o.actorId) === 'Tu supervisor' ? 'Tu supervisor' : `${nombre(o.actorId)} (supervisor)`}{o.conformidad && <> · <Etiqueta valor="Conformidad" /></>}: {o.texto}{o.archivo && <> · <Paperclip size={13} aria-hidden /> {o.archivo.nombre}<VerArchivo archivo={o.archivo} /></>}</span>
             </li>))}
         </ul>)}
 

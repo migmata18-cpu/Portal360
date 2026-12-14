@@ -9,6 +9,7 @@ import { fechaLimite, validarArchivo } from '@/dominio/documentos'
 import type { AccionRevision, Archivo, Solicitud, Soporte } from '@/tipos'
 import { formatear, hoy } from '@/utilidades/fechas'
 import { tamanoLegible } from '@/utilidades/texto'
+import { VerArchivo } from '@/componentes/VerArchivo'
 
 /** SIMULACIÓN: el archivo no sale del navegador; solo se registran nombre, tipo y tamaño. */
 export function CargarSoporte({ solicitud, cerrar }: { solicitud: Solicitud; cerrar: () => void }) {
@@ -33,7 +34,7 @@ export function CargarSoporte({ solicitud, cerrar }: { solicitud: Solicitud; cer
         {limite && <p className={hoy() > limite ? 'alerta' : 'nota'}>{hoy() > limite ? `El plazo venció el ${formatear(limite)}. Aún puedes enviarlo; quedará marcado como fuera de plazo.` : `Plazo: hasta el ${formatear(limite)}.`}</p>}
         <Campo etiqueta="Archivo (PDF, JPG o PNG, máximo 5 MB)" error={falta}>
           <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-            onChange={(e) => { const f = e.target.files?.[0]; setArchivo(f ? { nombre: f.name, tamano: f.size, tipo: f.type } : null) }} />
+            onChange={(e) => { const f = e.target.files?.[0]; setArchivo(f ? { nombre: f.name, tamano: f.size, tipo: f.type, contenido: f } : null) }} />
         </Campo>
         {archivo && <p className="suave"><FileUp size={16} aria-hidden /> {archivo.nombre}, {tamanoLegible(archivo.tamano)}</p>}
         <p className="nota secundaria">Demostración: el archivo no se sube a ningún servidor; solo se registra su nombre. El almacenamiento privado llegará con Supabase.</p>
@@ -64,7 +65,7 @@ export function RevisarSoporte({ soporte, accion, cerrar }: { soporte: Soporte; 
   return (
     <Modal titulo={titulo} cerrar={cerrar}>
       <form noValidate onSubmit={guardar}>
-        <p>{soporte.archivo.nombre} (versión {soporte.version}, {tamanoLegible(soporte.archivo.tamano)}){soporte.fueraDePlazo ? ', enviado fuera de plazo' : ''}.</p>
+        <p>{soporte.archivo.nombre} (versión {soporte.version}, {tamanoLegible(soporte.archivo.tamano)}){soporte.fueraDePlazo ? ', enviado fuera de plazo' : ''}.<VerArchivo archivo={soporte.archivo} /></p>
         {accion !== 'iniciar' && (
           <Campo etiqueta={accion === 'rechazar' ? 'Observación para la persona' : 'Observación (opcional)'} error={falta}>
             <textarea rows={3} maxLength={300} value={observacion} onChange={(e) => setObservacion(e.target.value)} />

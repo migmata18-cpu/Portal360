@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AccesoDenegado, ErrorPortal } from '@/datos/repositorio'
 import { modoAutenticado, obtenerCliente } from './cliente'
 import { errorDeEnlace, mensajeAuth, mensajeBase } from './mensajes'
-import { AVISO_FASE5, crearRepositorioSupabase } from './repositorioSupabase'
+import { crearRepositorioSupabase } from './repositorioSupabase'
 
 const EMP = {
   id: 'u-1', nombre: 'Valeria Rojas', correo: 'valeria.rojas@portal360.example', rol: 'admin', supervisor_id: null, ingreso: '2022-01-01',
@@ -14,7 +14,12 @@ const EMP = {
 
 function falso(cuenta: Record<string, unknown>, empleados = [EMP], invocar?: (n: string, o: unknown) => unknown) {
   const llamadas: { tipo: string; nombre: string; args?: unknown }[] = []
-  const consulta = (datos: unknown) => ({ select: () => ({ order: async () => ({ data: datos, error: null }) }) })
+  // Consulta encadenable (select/order/range/eq) que responde con los datos indicados, como PostgREST.
+  const consulta = (datos: unknown[]) => {
+    const q = { select: () => q, order: () => q, eq: () => q, maybeSingle: () => q, range: (a: number) => q.desde(a), desde: (a: number) => ({ ...q, then: (ok: (r: unknown) => unknown) => Promise.resolve({ data: datos.slice(a, a + 1000), error: null }).then(ok) }),
+      then: (ok: (r: unknown) => unknown) => Promise.resolve({ data: datos, error: null }).then(ok) }
+    return q
+  }
   const cliente = {
     rpc: async (nombre: string, args?: unknown) => {
       llamadas.push({ tipo: 'rpc', nombre, args })
@@ -27,7 +32,8 @@ function falso(cuenta: Record<string, unknown>, empleados = [EMP], invocar?: (n:
       llamadas.push({ tipo: 'from', nombre: tabla })
       if (tabla === 'empleados') return consulta(empleados)
       if (tabla === 'cargos') return consulta([{ id: 7, nombre: 'Gerente de RR. HH.' }])
-      return consulta([{ id: 1, nombre: 'Recursos Humanos' }])
+      if (tabla === 'departamentos') return consulta([{ id: 1, nombre: 'Recursos Humanos' }])
+      return consulta([])
     },
     functions: { invoke: async (n: string, o: unknown) => { llamadas.push({ tipo: 'funcion', nombre: n, args: o }); return invocar ? invocar(n, o) : { data: { ok: true, mensaje: 'ok' }, error: null } } },
   }
@@ -104,7 +110,7 @@ describe('separación de modos', () => {
 
 describe('repositorio autenticado (cliente simulado)', () => {
   it('la identidad y el rol salen de mi_cuenta; RR. HH. recibe el estado de las cuentas', async () => {
-    const { cliente, llamadas } = falso({ estado: 'activa', empleado_id: 'u-1' })
+    const { cliente, llamadas } = falso({ estado: 'activa', empleado_id: 'u-1', rol: 'admin' })
     const d = await crearRepositorioSupabase(cliente).cargar('u-1')
     expect(d.empleados[0]).toMatchObject({ id: 'u-1', rol: 'admin', cargo: 'Gerente de RR. HH.', departamento: 'Recursos Humanos' })
     expect(d.accesos).toEqual([expect.objectContaining({ empleadoId: 'u-2', estado: 'Invitación pendiente' })])
@@ -113,7 +119,7 @@ describe('repositorio autenticado (cliente simulado)', () => {
   })
 
   it('un trabajador no pide el estado de las cuentas', async () => {
-    const { cliente, llamadas } = falso({ estado: 'activa', empleado_id: 'u-1' }, [{ ...EMP, rol: 'trabajador' }])
+    const { cliente, llamadas } = falso({ estado: 'activa', empleado_id: 'u-1', rol: 'trabajador' }, [{ ...EMP, rol: 'trabajador' }])
     expect((await crearRepositorioSupabase(cliente).cargar('u-1')).accesos).toEqual([])
     expect(llamadas.map((l) => l.nombre)).not.toContain('estado_accesos')
   })
@@ -146,11 +152,13 @@ describe('repositorio autenticado (cliente simulado)', () => {
     await expect(crearRepositorioSupabase(caida.cliente).gestionarAcceso('u-1', 'u-2', 'invitar', '')).rejects.toThrow(/gestionar-acceso/)
   })
 
-  it('traduce los errores de la base y deja los módulos de la fase 5 con un aviso claro', async () => {
-    const { cliente } = falso({ estado: 'activa', empleado_id: 'u-1' })
+  it('traduce los errores de la base; los módulos de la fase 5 llaman a sus funciones de la base', async () => {
+    const { cliente, llamadas } = falso({ estado: 'activa', empleado_id: 'u-1' })
     const r = crearRepositorioSupabase(cliente)
     await expect(r.cambiarRol('u-1', 'u-1', 'trabajador')).rejects.toThrow('No puedes cambiar tu propio rol.')
-    await expect(r.crearSolicitud('u-1', { tipo: 'Vacaciones', desde: 'a', hasta: 'b', motivo: 'm', urgente: false })).rejects.toThrow(AVISO_FASE5)
+    await r.crearSolicitud('u-1', { tipo: 'Vacaciones', desde: '2027-01-04', hasta: '2027-01-08', motivo: ' Descanso ficticio ', urgente: true })
+    // La identidad la pone la base; las vacaciones nunca se marcan como urgentes.
+    expect(llamadas.at(-1)).toEqual({ tipo: 'rpc', nombre: 'crear_solicitud', args: { p_tipo: 'Vacaciones', p_desde: '2027-01-04', p_hasta: '2027-01-08', p_motivo: 'Descanso ficticio', p_urgente: false } })
     // Sin catálogo cargado, un cargo desconocido se rechaza antes de llegar a la base.
     await expect(r.crearEmpleado('u-1', { nombre: 'Ana', correo: 'a@b.example', cargo: 'X', departamento: 'Ventas', rol: 'trabajador', supervisorId: null, ingreso: '2026-01-01', diasVacaciones: 0 })).rejects.toBeInstanceOf(ErrorPortal)
   })
@@ -173,5 +181,12 @@ describe('mensajes', () => {
   it('solo muestra mensajes de la base que ya vienen preparados', () => {
     expect(mensajeBase({ code: '42501', message: 'Esta acción es exclusiva de Recursos Humanos.' })).toBe('Esta acción es exclusiva de Recursos Humanos.')
     expect(mensajeBase({ code: 'XX000', message: 'detalle interno del servidor' })).toBe('No se pudo completar la acción. Inténtalo de nuevo.')
+    expect(mensajeBase({ code: '23P01', message: 'Ya tienes una solicitud en esas fechas.' })).toBe('Ya tienes una solicitud en esas fechas.')
+  })
+  it('nunca muestra textos técnicos de PostgreSQL', () => {
+    expect(mensajeBase({ code: '23514', message: 'new row for relation "solicitudes" violates check constraint "x"' })).toBe('Algún dato está fuera de los límites permitidos. Revisa el formulario.')
+    expect(mensajeBase({ code: '23P01', message: 'conflicting key value violates exclusion constraint "ciclos_sin_solape"' })).toBe('Las fechas se solapan con otro registro existente.')
+    expect(mensajeBase({ code: '42501', message: 'new row violates row-level security policy for table "objetivos"' })).toBe('No tienes permiso para realizar esta acción.')
+    expect(mensajeBase({ code: '23502', message: 'null value in column "origen" violates not-null constraint' })).toMatch(/Faltan datos/)
   })
 })

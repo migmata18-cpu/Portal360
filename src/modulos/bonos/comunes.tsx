@@ -101,7 +101,7 @@ export function NuevoReconocimiento({ cerrar }: { cerrar: () => void }) {
         <div className="campos">
           <Campo etiqueta="Fecha del hecho" error={er.fecha}><input type="date" max={hoy()} value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} /></Campo>
           <Campo etiqueta="Evidencia (opcional)" error={er.evidencia}>
-            <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => { const x = e.target.files?.[0]; setEvidencia(x ? { nombre: x.name, tamano: x.size, tipo: x.type } : null) }} />
+            <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => { const x = e.target.files?.[0]; setEvidencia(x ? { nombre: x.name, tamano: x.size, tipo: x.type, contenido: x } : null) }} />
           </Campo>
         </div>
         <p className="nota secundaria">{rrhh ? 'Queda validado al registrarlo.' : 'Recursos Humanos lo validará o rechazará con una justificación.'} No describas datos médicos ni personales sensibles.</p>

@@ -61,9 +61,15 @@ export interface Archivo {
   nombre: string
   tamano: number
   tipo: string
+  /** Modo autenticado: ubicación del archivo en Supabase Storage (siempre en un bucket privado). */
+  almacen?: { bucket: Bucket; ruta: string }
+  /** Solo mientras se elige en el navegador, antes de subirlo. Nunca se guarda en la base. */
+  contenido?: Blob
 }
 
-/** Soporte documental. En esta fase solo se guardan los datos del archivo, no su contenido. */
+export type Bucket = 'soportes-permisos' | 'evidencias-induccion' | 'evidencias-desempeno' | 'documentos-reconocimientos'
+
+/** Soporte documental. En la demostración solo se guardan los datos del archivo; en el modo autenticado, también el archivo. */
 export interface Soporte {
   id: string
   solicitudId: string

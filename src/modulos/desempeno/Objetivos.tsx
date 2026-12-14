@@ -14,6 +14,7 @@ import { desdeHoy, formatear, formatearHora, hoy } from '@/utilidades/fechas'
 import { normalizar } from '@/utilidades/texto'
 import { BarraCumplimiento } from './comunes'
 import { numero } from './formato'
+import { VerArchivo } from '@/componentes/VerArchivo'
 
 type Vista = 'personal' | 'supervisor' | 'gestion'
 
@@ -65,7 +66,7 @@ function Evidencia({ objetivo, cerrar }: { objetivo: Objetivo; cerrar: () => voi
       <form noValidate onSubmit={guardar}>
         <p><strong>{objetivo.titulo}</strong></p>
         <Campo etiqueta="Archivo (PDF, JPG o PNG, máximo 5 MB)" error={falta}>
-          <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => { const f = e.target.files?.[0]; setArchivo(f ? { nombre: f.name, tamano: f.size, tipo: f.type } : null) }} />
+          <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={(e) => { const f = e.target.files?.[0]; setArchivo(f ? { nombre: f.name, tamano: f.size, tipo: f.type, contenido: f } : null) }} />
         </Campo>
         <Campo etiqueta="Nota (opcional)"><textarea rows={2} maxLength={300} value={nota} onChange={(e) => setNota(e.target.value)} /></Campo>
         <p className="nota secundaria">Demostración: el archivo no se sube; solo se registra su nombre. Tu supervisor o Recursos Humanos actualizan el valor alcanzado.</p>
@@ -169,7 +170,7 @@ export function ListaObjetivos({ objetivos, vista }: { objetivos: Objetivo[]; vi
                 <summary>Avances y evidencias ({o.avances.length + o.evidencias.length})</summary>
                 <ul className="tarea-detalle">
                   {o.avances.map((a, i) => <li key={`a${i}`}><TrendingUp size={14} aria-hidden />{formatearHora(a.fecha)} · {vista === 'gestion' ? persona(a.actorId) : nombre(a.actorId)}: {numero(a.valor)} {o.unidad}. {a.observacion}</li>)}
-                  {o.evidencias.map((x, i) => <li key={`e${i}`}><FilePlus2 size={14} aria-hidden />{formatearHora(x.fecha)} · {x.archivo.nombre}{x.nota && `: ${x.nota}`}</li>)}
+                  {o.evidencias.map((x, i) => <li key={`e${i}`}><FilePlus2 size={14} aria-hidden />{formatearHora(x.fecha)} · {x.archivo.nombre}<VerArchivo archivo={x.archivo} />{x.nota && `: ${x.nota}`}</li>)}
                 </ul>
               </details>)}
             <div className="botones">

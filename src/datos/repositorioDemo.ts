@@ -148,7 +148,8 @@ export function crearRepositorioDemo(inicial: Datos = crearDatosDemo()): Reposit
   const validarAdjunto = (archivo: { nombre: string; tamano: number; tipo: string } | null) => {
     const error = archivo && validarArchivo(archivo)
     if (error) throw new ErrorPortal(error)
-    return archivo ? { ...archivo, nombre: archivo.nombre.trim() } : undefined
+    // La demostración guarda solo los datos del archivo, nunca su contenido.
+    return archivo ? { nombre: archivo.nombre.trim(), tamano: archivo.tamano, tipo: archivo.tipo } : undefined
   }
 
   return {
@@ -268,7 +269,7 @@ export function crearRepositorioDemo(inicial: Datos = crearDatosDemo()): Reposit
       const fueraDePlazo = hoy() > (fechaLimite(s, datos.configuracion) ?? hoy())
       datos.soportes = [...datos.soportes, {
         id: crypto.randomUUID(), solicitudId, empleadoId: yo.id, version, estado: 'Cargado',
-        archivo: { ...archivo, nombre: archivo.nombre.trim() }, cargadoEn: ahora(), fueraDePlazo,
+        archivo: { nombre: archivo.nombre.trim(), tamano: archivo.tamano, tipo: archivo.tipo }, cargadoEn: ahora(), fueraDePlazo,
       }]
       registrar(s, yo.id, `Soporte cargado (versión ${version})`, `${archivo.nombre.trim()}${fueraDePlazo ? ', fuera de plazo' : ''}`)
     },
