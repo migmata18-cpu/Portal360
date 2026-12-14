@@ -21,3 +21,5 @@ En desarrollo. Todos los datos utilizados son ficticios.
 - **Demostración pública:** datos ficticios locales, sin conexión a Supabase.
 - **Modo autenticado (fase 4):** inicio de sesión real, invitaciones y gestión de accesos.
   Configuración: `docs/fase4-configuracion.md`.
+- **Fase 5:** todos los módulos del modo autenticado guardan sus datos en Supabase (con RLS, archivos privados
+  y cálculos definitivos en el servidor). Pasos: `docs/fase5-configuracion.md`.

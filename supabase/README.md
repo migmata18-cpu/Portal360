@@ -24,8 +24,12 @@ depender todavía de Supabase (eso será la fase 4).
 | `PRUEBAS_REALES.md` | Procedimiento para probar en Supabase la concurrencia, Auth, la API y Storage. |
 | `remoto/` | Respaldo, script de pruebas reales (`pruebas-reales.mjs`) y restauración de los datos de demostración. |
 | `DIAGRAMA.md` | Diagrama de relaciones de las 52 tablas. |
-| `10_fase4_acceso.sql` | **Fase 4 (sin ejecutar).** Acceso desactivable, invitaciones, separación estricta y funciones de cuenta. |
+| `10_fase4_acceso.sql` | **Fase 4 (instalada en remoto).** Acceso desactivable, invitaciones, separación estricta y funciones de cuenta. |
 | `11_verificacion_fase4.sql` | **Solo lectura.** 18 comprobaciones de la migración 10 (la 18 se puede repetir para revisar que Auth coincide con la base). |
+| `12_fase5_integracion.sql` | **Fase 5 (sin ejecutar).** Guardado atómico de configuración, plantillas, matrices y planes; reasignar evaluador; evidencia por indicador. No modifica datos. |
+| `13_verificacion_fase5.sql` | **Solo lectura.** 8 comprobaciones de la migración 12. |
+| `respaldo-fase5/12_revertir_fase5.sql` | Deshace la migración 12 sin borrar datos (solo si hiciera falta). |
+| `functions/motor-calculo/` | **Fase 5 (sin publicar).** Edge Function que calcula y registra los montos definitivos de bonos y las estimaciones vacacionales. |
 | `respaldo-fase4/` | Respaldo de estructura y datos **antes** de la migración 10, reversión a la fase 3 y restauración de datos (`docs/respaldo-fase4.md`). |
 | `functions/gestionar-acceso/` | Edge Function: invitar, reenviar, desactivar, reactivar y sincronizar con Auth (servidor). |
 | `plantillas-correo/` | Correos de invitación y recuperación en español para Supabase Auth. |
